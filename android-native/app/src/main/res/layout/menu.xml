@@ -1,0 +1,6 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:gravity="center" android:padding="16dp" android:background="@color/game_bg" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:text="@string/app_name" android:textSize="30sp" android:gravity="center" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+    <Button android:id="@+id/new_game" android:text="Новая игра" android:layout_width="240dp" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/continue_game" android:text="Продолжить" android:layout_width="240dp" android:layout_height="wrap_content"/>
+    <Button android:id="@+id/settings" android:text="Настройки" android:layout_width="240dp" android:layout_height="wrap_content"/>
+</LinearLayout>
