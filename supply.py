@@ -1,5 +1,6 @@
 """Physical inputs, voluntary wholesale listings and recurring supply contracts."""
 from dataclasses import dataclass, asdict
+from design import Designs
 
 
 def positive(n):
@@ -24,13 +25,14 @@ class Contract:
     buyer_misses: int = 0
 
 
-class Supply:
+class Supply(Designs):
     def _init_supply(self):
         self.recipes, self.listings, self.policies = {}, {}, {}
+        self.component_specs, self.designs = {}, {}
         self.contracts, self.internal_used, self.input_used = {}, {}, {}
 
     def recipe(self, product, inputs):
-        if product not in self.lines or not isinstance(inputs, dict):
+        if product not in self.lines or product in self.designs or not isinstance(inputs, dict):
             raise ValueError('Unknown line or invalid recipe')
         result = {}
         for market, quantity in inputs.items():
@@ -48,17 +50,20 @@ class Supply:
             self.listings[product] = positive(price)
 
     def sourcing_policy(self, buyer, market, max_price, min_quality=1):
-        if buyer not in self.companies or market not in self.markets:
+        if buyer not in self.companies or (market not in self.markets and not (market.startswith('@') and market[1:] in self.component_specs)):
             raise ValueError('Unknown buyer or market')
         self.policies.setdefault(buyer, {})[market] = [positive(max_price), positive(min_quality)]
+
+    def _matches(self, pid, market):
+        return self.lines[pid].market == market if market in self.markets else market == "@" + pid
 
     def _sources(self, buyer, market):
         # Purchased stock first, then the company's own physical inventory.
         for pid, quantity in sorted(self.holdings.get(buyer, {}).items()):
-            if quantity and self.lines[pid].market == market:
+            if quantity and self._matches(pid, market):
                 yield pid, quantity, False
         for pid, line in sorted(self.lines.items()):
-            if line.stock and line.market == market and self.products[pid][0] == buyer:
+            if line.stock and self._matches(pid, market) and self.products[pid][0] == buyer:
                 yield pid, line.stock, True
 
     def _input_capacity(self, buyer, product, planned):
@@ -148,7 +153,7 @@ class Supply:
                 if not needed or market not in policies: continue
                 max_price, min_quality = policies[market]
                 candidates = [p for p, price in self.listings.items() if self.products[p][0] != buyer
-                              and self.lines[p].market == market and self.lines[p].quality >= min_quality and price <= max_price]
+                              and self._matches(p, market) and self.lines[p].quality >= min_quality and price <= max_price]
                 candidates.sort(key=lambda p: (self.listings[p], -self._supplier_reliability(self.products[p][0]), -self.lines[p].quality, p))
                 for p in candidates:
                     price = self.listings[p]
@@ -162,9 +167,12 @@ class Supply:
     def _supply_snapshot(self):
         return {'recipes': self.recipes, 'listings': self.listings, 'policies': self.policies,
                 'contracts': {k: asdict(v) for k, v in self.contracts.items()},
-                'internal_used': self.internal_used, 'input_used': self.input_used}
+                'internal_used': self.internal_used, 'input_used': self.input_used,
+                'component_specs': self.component_specs, 'designs': self.designs}
 
     def _restore_supply(self, data):
         for k in ('recipes', 'listings', 'policies', 'internal_used', 'input_used'):
             setattr(self, k, data[k])
         self.contracts = {k: Contract(**v) for k, v in data['contracts'].items()}
+        self.component_specs = data.get('component_specs', {})
+        self.designs = data.get('designs', {})

@@ -38,6 +38,7 @@ class Economy(Supply):
         self._init_supply()
 
     def market(self, name, demand, reference_price):
+        if name.startswith("@") and name not in self.markets: raise ValueError("Reserved component selector")
         self.markets[name] = (integer(demand), integer(reference_price, 1))
 
     def plant(self, company, capacity, overhead=0):
@@ -48,6 +49,8 @@ class Economy(Supply):
         if product not in self.products or market not in self.markets:
             raise ValueError('Unknown product or market')
         if type(retail) is not bool: raise ValueError('Invalid channel')
+        if product in self.designs and (cost != self.designs[product]["assembly_cost"] or quality != self.designs[product]["quality"]):
+            raise ValueError("Released design specifications are immutable")
         line = Line(market, integer(price,1), integer(cost,1), integer(quality,1), integer(plan), retail)
         if product in self.lines:
             old = self.lines[product]
