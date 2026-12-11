@@ -1,4 +1,4 @@
-"""Tycoon Core 0.3: deterministic monthly simulation, standard library only."""
+"""Tycoon Core 0.4: deterministic monthly simulation, standard library only."""
 from dataclasses import dataclass, field, asdict
 import json
 from pathlib import Path
@@ -142,7 +142,7 @@ class World(Economy):
         return [f'{e.year}: {e.company} — {"first " if e.first else ""}{e.kind}: {e.subject}' for e in self.history]
 
     def snapshot(self):
-        return {'version': 2, 'year': self.year, 'month': self.month,
+        return {'version': 3, 'year': self.year, 'month': self.month,
                 'technologies': [asdict(t) for t in self.technologies.values()],
                 'companies': [{**asdict(c), 'knowledge': sorted(c.knowledge)} for c in self.companies.values()],
                 'history': [asdict(e) for e in self.history],
@@ -163,7 +163,7 @@ class World(Economy):
     @classmethod
     def load(cls, path):
         d = json.loads(Path(path).read_text(encoding='utf-8'))
-        if d['version'] not in (1, 2):
+        if d['version'] not in (1, 2, 3):
             raise ValueError('Unsupported save version')
         w = cls(d['year'], [Technology(**t) for t in d['technologies']],
                 [Company(**c) for c in d['companies']], month=d['month'])
@@ -180,6 +180,6 @@ class World(Economy):
             if key in w.projects or p.company not in w.companies or p.technology not in w.technologies or p.due <= w.tick or p.technology in w.companies[p.company].knowledge:
                 raise ValueError('Invalid active project')
             w.projects[key] = p
-        if d['version'] == 2:
+        if d['version'] in (2, 3):
             w._restore_economy(d['economy'])
         return w

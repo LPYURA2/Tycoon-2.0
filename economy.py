@@ -1,5 +1,6 @@
 """Integer-money economic prototype. All quantities are whole units."""
 from dataclasses import dataclass, asdict
+from supply import Supply
 
 
 def integer(value, minimum=0):
@@ -29,11 +30,12 @@ class Offer:
     price: int
     status: str = 'open'
 
-class Economy:
+class Economy(Supply):
     def _init_economy(self):
         self.markets, self.plants, self.lines = {}, {}, {}
         self.needs, self.holdings, self.offers, self.accounts = {}, {}, {}, {}
         self.ai_catalog = {}
+        self._init_supply()
 
     def market(self, name, demand, reference_price):
         self.markets[name] = (integer(demand), integer(reference_price, 1))
@@ -100,6 +102,7 @@ class Economy:
             c,tech,market,price,cost,q,plan,retail = args
             if pid not in self.products and set(tech) <= self.companies[c].knowledge and self.companies[c].cash >= cost and self.plants.get(c,(0,0))[0] > 0:
                 self.release(c,pid,tech); self.configure(pid,market,price,cost,q,plan,retail)
+        self._supply_step()
         remaining = {}
         for cid,(cap,overhead) in sorted(self.plants.items()):
             c = self.companies[cid]
@@ -110,7 +113,9 @@ class Economy:
         for pid,l in sorted(self.lines.items()):
             cid = self.products[pid][0]; c = self.companies[cid]
             n = min(l.plan,remaining.get(cid,0),max(0,c.cash//l.cost))
+            n = self._input_capacity(cid, pid, n)
             if n:
+                self._consume_inputs(cid, pid, n)
                 remaining[cid] -= n; c.cash -= n*l.cost; l.stock += n; l.produced += n
                 self._account(cid,'production',n*l.cost)
         # AI buyers consider actual stated needs and inventory acquired previously.
@@ -136,9 +141,10 @@ class Economy:
                 pool={p:l for p,l in pool.items() if l.stock}
 
     def _economy_snapshot(self):
-        return {'markets':self.markets,'plants':self.plants,'lines':{k:asdict(v) for k,v in self.lines.items()},'needs':self.needs,'holdings':self.holdings,'offers':{k:asdict(v) for k,v in self.offers.items()},'accounts':self.accounts,'ai_catalog':self.ai_catalog}
+        return {'markets':self.markets,'plants':self.plants,'lines':{k:asdict(v) for k,v in self.lines.items()},'needs':self.needs,'holdings':self.holdings,'offers':{k:asdict(v) for k,v in self.offers.items()},'accounts':self.accounts,'ai_catalog':self.ai_catalog, 'supply':self._supply_snapshot()}
 
     def _restore_economy(self,d):
         self.markets={k:tuple(v) for k,v in d['markets'].items()}; self.plants={k:tuple(v) for k,v in d['plants'].items()}
         self.lines={k:Line(**v) for k,v in d['lines'].items()}; self.offers={k:Offer(**v) for k,v in d['offers'].items()}
         for k in ('needs','holdings','accounts','ai_catalog'): setattr(self,k,d[k])
+        if 'supply' in d: self._restore_supply(d['supply'])
