@@ -22,7 +22,7 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER=$(command -v sdkmanager); fi
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
-      - run: gradle -p android-native :app:assembleAutomotiveDebug :app:assembleTechnologyDebug
+      - run: gradle -p android-native :app:testAutomotiveDebugUnitTest :app:assembleAutomotiveDebug :app:assembleTechnologyDebug
       - uses: actions/upload-artifact@v4
         with:
           name: tycoon-native-apks

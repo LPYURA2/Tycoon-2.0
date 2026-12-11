@@ -5,7 +5,7 @@ plugins {
 android {
     namespace = "org.tycoon2.nativegame"
     compileSdk = 35
-    defaultConfig { minSdk = 24; targetSdk = 35; versionCode = 9; versionName = "0.9-native" }
+    defaultConfig { minSdk = 24; targetSdk = 35; versionCode = 10; versionName = "0.9.1-native" }
     buildFeatures { buildConfig = true }
     flavorDimensions += "edition"
     productFlavors {
@@ -14,4 +14,7 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
+    sourceSets.getByName("test").java.srcDir("../tests")
 }
+
+dependencies { testImplementation("junit:junit:4.13.2") }

@@ -1,0 +1,70 @@
+package org.tycoon2.nativegame
+
+/** Physical inventory and integer-money transactions. No Android dependencies. */
+class Commerce {
+    data class Offer(val seller:String,val buyer:String,val product:String,val quantity:Int,val price:Int,val state:String="open")
+    data class Contract(val offer:Offer,val proposer:String,val periods:Int,val state:String="proposed",val due:Int=0,val delivered:Int=0,val sellerMisses:Int=0,val buyerMisses:Int=0)
+    data class Plant(val capacity:Int,val overhead:Int,val remaining:Int=0)
+    private val wallets=linkedMapOf<String,Long>()
+    private val stocks=linkedMapOf<Pair<String,String>,Int>()
+    private val makers=linkedMapOf<String,String>()
+    private val plants=linkedMapOf<String,Plant>()
+    private val offers=linkedMapOf<String,Offer>()
+    private val contracts=linkedMapOf<String,Contract>()
+    private val listings=linkedMapOf<String,Int>()
+    var month=0; private set
+    fun balance(company:String)=wallets.getValue(company)
+    fun stock(company:String,product:String)=stocks[company to product] ?: 0
+    fun offerState(id:String)=offers.getValue(id)
+    fun contractState(id:String)=contracts.getValue(id)
+    fun addCompany(id:String,cash:Long) { require(id.isNotBlank() && id !in wallets && cash>=0); wallets[id]=cash }
+    fun register(seller:String,product:String) { require(seller in wallets && product.isNotBlank() && product !in makers);makers[product]=seller }
+    fun plant(company:String,capacity:Int,overhead:Int=0) { require(company in wallets && capacity>=0 && overhead>=0); plants[company]=Plant(capacity,overhead) }
+    fun list(seller:String,product:String,price:Int?) { require(makers[product]==seller && (price==null || price>0));if(price==null)listings.remove(product)else listings[product]=price }
+    private fun validate(o:Offer) { require(o.seller!=o.buyer && o.buyer in wallets && makers[o.product]==o.seller && o.quantity>0 && o.price>0) }
+    private fun transfer(o:Offer) {
+        validate(o);val total=o.quantity.toLong()*o.price;val s=stock(o.seller,o.product)
+        require(s>=o.quantity && balance(o.buyer)>=total)
+        val nextCash=Math.addExact(balance(o.seller),total);val nextStock=Math.addExact(stock(o.buyer,o.product),o.quantity)
+        stocks[o.seller to o.product]=s-o.quantity;stocks[o.buyer to o.product]=nextStock
+        wallets[o.buyer]=balance(o.buyer)-total;wallets[o.seller]=nextCash
+    }
+    fun offer(id:String,seller:String,buyer:String,product:String,quantity:Int,price:Int) { require(id.isNotBlank() && id !in offers);val o=Offer(seller,buyer,product,quantity,price);validate(o);offers[id]=o }
+    fun respond(id:String,buyer:String,accept:Boolean) { val o=offerState(id);require(o.state=="open" && o.buyer==buyer);if(accept)transfer(o);offers[id]=o.copy(state=if(accept)"accepted" else "rejected") }
+    fun propose(id:String,seller:String,buyer:String,product:String,quantity:Int,price:Int,periods:Int,proposer:String) {
+        require(id.isNotBlank() && id !in contracts && periods>0 && proposer in listOf(seller,buyer));val o=Offer(seller,buyer,product,quantity,price);validate(o);contracts[id]=Contract(o,proposer,periods)
+    }
+    fun respondContract(id:String,party:String,accept:Boolean) { val c=contractState(id);require(c.state=="proposed" && party!=c.proposer && party in listOf(c.offer.seller,c.offer.buyer));contracts[id]=c.copy(state=if(accept)"active" else "rejected",due=if(accept)month+1 else 0) }
+    fun reliability(seller:String):Int { val c=contracts.values.filter{it.offer.seller==seller};val ok=c.sumOf{it.delivered.toLong()};val missed=c.sumOf{it.sellerMisses.toLong()};return ((ok+1)*100/(ok+missed+1)).toInt() }
+    fun advance() {
+        month=Math.addExact(month,1)
+        // Contract priority: previously accumulated stock, before spot purchases or new production.
+        for((id,c) in contracts.toSortedMap()) {
+            if(c.state!="active" || c.due>month)continue
+            val o=c.offer
+            val next=when { stock(o.seller,o.product)<o.quantity -> c.copy(sellerMisses=c.sellerMisses+1);balance(o.buyer)<o.quantity.toLong()*o.price -> c.copy(buyerMisses=c.buyerMisses+1);else -> { transfer(o);c.copy(delivered=c.delivered+1) } }
+            contracts[id]=next.copy(due=month+1,state=if(next.delivered+next.sellerMisses+next.buyerMisses==next.periods) { if(next.delivered==next.periods)"fulfilled" else "ended_with_misses" } else "active")
+        }
+        for((id,p) in plants.toSortedMap()) { val paid=balance(id)>=p.overhead;if(paid)wallets[id]=balance(id)-p.overhead;plants[id]=p.copy(remaining=if(paid)p.capacity else 0) }
+    }
+    /** Exact-model replenishment. No purchase without a voluntary listing. */
+    fun source(buyer:String,product:String,target:Int,maxPrice:Int):Int {
+        require(buyer in wallets && product in makers && target>=0 && maxPrice>0)
+        val seller=makers.getValue(product);val price=listings[product] ?: return 0
+        if(seller==buyer || price>maxPrice)return 0
+        val n=minOf((target-stock(buyer,product)).coerceAtLeast(0),stock(seller,product),(balance(buyer)/price).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        if(n>0)transfer(Offer(seller,buyer,product,n,price));return n
+    }
+    /** Manufacture as many units as resources permit. Exact inputs consumed once. */
+    fun produce(company:String,product:String,plan:Int,cost:Int,inputs:Map<String,Int> = emptyMap()):Int {
+        require(makers[product]==company && plan>=0 && cost>0 && inputs.all{(p,n)->p in makers && p!=product && n>0})
+        val plant=plants.getValue(company);var n=minOf(plan,plant.remaining,(balance(company)/cost).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        for((p,q) in inputs)n=minOf(n,stock(company,p)/q)
+        val nextStock=Math.addExact(stock(company,product),n)
+        for((p,q) in inputs)stocks[company to p]=stock(company,p)-n*q
+        wallets[company]=balance(company)-n.toLong()*cost;stocks[company to product]=nextStock;plants[company]=plant.copy(remaining=plant.remaining-n);return n
+    }
+    fun retail(company:String,product:String,demand:Int,price:Int):Int {
+        require(makers[product]==company && demand>=0 && price>0);val n=minOf(stock(company,product),demand);val cash=Math.addExact(balance(company),n.toLong()*price);stocks[company to product]=stock(company,product)-n;wallets[company]=cash;return n
+    }
+}

@@ -18,4 +18,5 @@ fun main() {
     test("save resume") { val g=game();ready(g);create(g);launch(g);g.advance();val h=Game.decode(g.edition,g.encode());repeat(4){g.advance();h.advance()};check(g.projects==h.projects&&g.news==h.news&&g.cash==h.cash&&g.first==h.first) }
     test("wrong edition save") { check(runCatching { Game.decode(Edition.technology,game().encode()) }.isFailure) }
     println("$passed/10 PASS")
+    commerceTests()
 }
