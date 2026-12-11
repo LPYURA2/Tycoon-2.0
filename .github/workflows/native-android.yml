@@ -17,8 +17,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Install required SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER=$(command -v sdkmanager); fi
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
       - run: gradle -p android-native :app:assembleAutomotiveDebug :app:assembleTechnologyDebug
       - uses: actions/upload-artifact@v4
         with:
