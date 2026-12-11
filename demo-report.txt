@@ -1,0 +1,6 @@
+Offer: accepted
+Supplier cash: 11000
+Buyer cash: 16800
+Supplier inventory: 20
+Buyer inventory: 80
+Supplier accounting: {'retail': 0, 'wholesale': 3200, 'production': 2000, 'overhead': 200, 'purchases': 0}

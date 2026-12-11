@@ -1,0 +1,16 @@
+from core import World, Company, Technology
+
+w=World(2000,[Technology('base',1900)], [Company('Player',10000,{'base'}),Company('DeviceCo',20000,{'base'},True)])
+w.market('processors',100,50)
+w.plant('Player',100,200)
+w.release('Player','P1',['base'])
+w.configure('P1','processors',50,20,80,100,False)
+w.procurement('DeviceCo','processors',80,45)
+w.offer('supply-1','Player','DeviceCo','P1',80,40)
+w.advance_months()
+print('Offer:',w.offers['supply-1'].status)
+print('Supplier cash:',w.companies['Player'].cash)
+print('Buyer cash:',w.companies['DeviceCo'].cash)
+print('Supplier inventory:',w.lines['P1'].stock)
+print('Buyer inventory:',w.holdings['DeviceCo']['P1'])
+print('Supplier accounting:',w.accounts['Player'])
