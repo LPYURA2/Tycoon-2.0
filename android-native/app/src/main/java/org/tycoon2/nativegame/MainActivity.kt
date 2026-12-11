@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.WindowManager
 import android.view.View
 import android.widget.*
 import android.text.InputType
@@ -13,36 +15,50 @@ class MainActivity : Activity() {
     private val edition by lazy { Edition.valueOf(BuildConfig.FLAVOR) }
     private val prefs by lazy { getSharedPreferences("tycoon_native", MODE_PRIVATE) }
     private var game: Game? = null
-    private var speed = 0
+    private val clock = GameClock()
+    private var foreground = false
+    private var clockBlocked = false
+    private val pendingNews = mutableListOf<News>()
     private var inOffice = false
     private var modal = false
     private val handler = Handler(Looper.getMainLooper())
-    private val timer = object: Runnable { override fun run() { if(inOffice && !modal && speed>0) safe { advance() }; handler.postDelayed(this, delay()) } }
-    private fun delay() = (prefs.getInt("seconds",6)*1000L / speed.coerceAtLeast(1))
-    override fun onCreate(state: Bundle?) { super.onCreate(state); menu() }
-    override fun onResume() { super.onResume(); handler.removeCallbacks(timer); handler.postDelayed(timer,delay()) }
-    override fun onPause() { speed=0;handler.removeCallbacks(timer);safe { save() };super.onPause() }
-    private fun save() { game?.let { check(prefs.edit().putString("world",it.encode()).commit()) { "Не удалось сохранить игру" } } }
+    private val timer = object: Runnable { override fun run() {
+        safe {
+            if(clock.sample(SystemClock.elapsedRealtime(),foreground && inOffice && !clockBlocked)) advance()
+            if(inOffice) refreshDate()
+            if(inOffice && !modal && pendingNews.isNotEmpty()) {
+                val items=pendingNews.toList();pendingNews.clear()
+                form("Важное событие",true){b->items.forEach{label(b,it.text)}}
+            }
+        }
+        if(foreground)handler.postDelayed(this,250)
+    } }
+    override fun onCreate(state: Bundle?) { super.onCreate(state); applyScreenSetting();menu() }
+    override fun onResume() { super.onResume();foreground=true;clock.rebase(SystemClock.elapsedRealtime());handler.removeCallbacks(timer);handler.postDelayed(timer,250) }
+    override fun onPause() { foreground=false;handler.removeCallbacks(timer);clock.rebase(SystemClock.elapsedRealtime());safe { save() };super.onPause() }
+    private fun save() { game?.let { check(prefs.edit().putString("world",it.encode()).putLong("clock_elapsed",clock.elapsed).commit()) { "Не удалось сохранить игру" } } }
+    private fun applyScreenSetting(){if(prefs.getBoolean("keep_screen",false))window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)}
     private fun safe(block:()->Unit) { try { block() } catch(e:Exception) { Toast.makeText(this,e.message ?: "Ошибка операции",Toast.LENGTH_LONG).show() } }
     private fun click(id:Int, action:()->Unit) { findViewById<View>(id).setOnClickListener { safe(action) } }
-    private fun menu() { speed=0;inOffice=false;setContentView(R.layout.menu)
-        click(R.id.new_game) { form("Новая игра (заменит сохранение)") { box -> val n=input(box,"Название компании"); button(box,"Создать") { val next=Game(edition,n.text.toString().trim());game=next;save();close();office() } } }
+    private fun menu() { inOffice=false;pendingNews.clear();clock.rebase(SystemClock.elapsedRealtime());setContentView(R.layout.menu)
+        click(R.id.new_game) { form("Новая игра (заменит сохранение)") { box -> val n=input(box,"Название компании"); button(box,"Создать") { val next=Game(edition,n.text.toString().trim());game=next;clock.restore(0);pendingNews.clear();save();close();office() } } }
         findViewById<Button>(R.id.continue_game).isEnabled=prefs.contains("world")
-        click(R.id.continue_game) { game=Game.decode(edition,prefs.getString("world",null)!!);office() }
-        click(R.id.settings) { form("Настройки") { box -> label(box,"Секунд на игровой месяц");for(s in listOf(3,6,12)) button(box,"$s сек.") { prefs.edit().putInt("seconds",s).apply();close() } } }
+        click(R.id.continue_game) { game=Game.decode(edition,prefs.getString("world",null)!!);clock.restore(prefs.getLong("clock_elapsed",0).coerceIn(0,clock.monthMillis-1));office() }
+        click(R.id.settings) { form("Настройки") { box -> box.addView(CheckBox(this).apply { text="Не выключать экран";isChecked=prefs.getBoolean("keep_screen",false);setOnCheckedChangeListener{_,value->prefs.edit().putBoolean("keep_screen",value).apply();applyScreenSetting()} }) } }
     }
     private var dialog: AlertDialog?=null
     private fun close() { dialog?.dismiss() }
-    private fun form(title:String, fill:(LinearLayout)->Unit) { close();val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(16,8,16,8) };fill(box);val scroll=ScrollView(this).apply{addView(box)};val d=AlertDialog.Builder(this).setTitle(title).setView(scroll).setNegativeButton("Закрыть",null).create();dialog=d;modal=true;d.setOnDismissListener { modal=false };d.show() }
+    private fun form(title:String, pause:Boolean=false, fill:(LinearLayout)->Unit) { close();val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(16,8,16,8) };fill(box);val scroll=ScrollView(this).apply{addView(box)};val d=AlertDialog.Builder(this).setTitle(title).setView(scroll).setNegativeButton("Закрыть",null).create();dialog=d;modal=true;clockBlocked=pause;clock.rebase(SystemClock.elapsedRealtime());d.setOnDismissListener { if(dialog===d){dialog=null;modal=false;clockBlocked=false;clock.rebase(SystemClock.elapsedRealtime())} };d.show() }
     private fun label(box:LinearLayout,text:String) { box.addView(TextView(this).apply { this.text=text;textSize=16f;setPadding(4,8,4,8) }) }
     private fun input(box:LinearLayout,hint:String,value:String="",number:Boolean=false):EditText = EditText(this).apply { this.hint=hint;setText(value);isSingleLine=true;if(number)inputType=InputType.TYPE_CLASS_NUMBER;box.addView(this) }
     private fun button(box:LinearLayout,title:String,action:()->Unit) { box.addView(Button(this).apply { text=title;setOnClickListener { safe(action) } },if(box.orientation==LinearLayout.HORIZONTAL)LinearLayout.LayoutParams(0,-2,1f) else LinearLayout.LayoutParams(-1,-2)) }
-    private fun office() { inOffice=true;setContentView(R.layout.office);click(R.id.menu){save();menu()}
-        val time=findViewById<LinearLayout>(R.id.time_controls);button(time,"Пауза"){speed=0};button(time,"▶"){speed=1};button(time,"▶▶"){speed=3};button(time,"+ месяц"){advance()}
+    private fun office() { inOffice=true;clock.rebase(SystemClock.elapsedRealtime());setContentView(R.layout.office);click(R.id.menu){pauseMenu()}
         val nav=findViewById<LinearLayout>(R.id.navigation);button(nav,"Продукты"){products()};button(nav,"НИОКР"){research()};button(nav,"Завод"){factory()};button(nav,"Рынок"){market()};button(nav,"Новости"){news()};refresh()
     }
-    private fun refresh() { val g=game!!;if(!inOffice)return;findViewById<TextView>(R.id.budget).text="${g.owner}: ${g.cash} у.е.";findViewById<TextView>(R.id.date).text=g.date;findViewById<TextView>(R.id.headline).text=g.news.lastOrNull()?.text?:"Нет новых событий";findViewById<TextView>(R.id.sales).text="Продажи за месяц\n\n"+g.projects.joinToString("\n") { "${it.name}: ${it.lastSold} шт." } }
-    private fun advance() { val important=game!!.advance().filter{it.important};save();refresh();if(important.isNotEmpty())form("Важное событие"){b->important.forEach{label(b,it.text)}} }
+    private fun pauseMenu(){form("Пауза",true){b->button(b,"Продолжить"){close()};button(b,"Сохранить"){save();Toast.makeText(this,"Игра сохранена",Toast.LENGTH_SHORT).show()};button(b,"Главное меню"){save();close();menu()}}}
+    private fun refreshDate(){val g=game?:return;findViewById<TextView>(R.id.date).text="%02d.%s".format(clock.day(g.month),g.date)}
+    private fun refresh() { val g=game!!;if(!inOffice)return;findViewById<TextView>(R.id.budget).text="${g.owner}: ${g.cash} у.е.";refreshDate();findViewById<TextView>(R.id.headline).text=g.news.lastOrNull()?.text?:"Нет новых событий";findViewById<TextView>(R.id.sales).text="Продажи за месяц\n\n"+g.projects.joinToString("\n") { "${it.name}: ${it.lastSold} шт." } }
+    private fun advance() { val important=game!!.advance().filter{it.important};save();refresh();pendingNews.addAll(important) }
     private fun change(action:()->Unit) { action();save();refresh();close() }
     private fun research() { form("Исследования"){b->val g=game!!;label(b,if(g.researched)"Интеграция освоена" else if(g.researchDue>=0)"Осталось ${g.researchDue-g.month} мес." else "Интеграция: 500 у.е., 2 месяца");if(g.researchDue<0)button(b,"Исследовать"){change{g.research()}}} }
     private fun products() { form("Продукты"){b->val g=game!!;for(k in edition.kinds)button(b,"Создать: $k"){designer(k)};for(p in g.projects){label(b,p.name+": "+listOf("Прототип","Готов","Анонсирован","Выпущен")[p.stage]);if(p.stage in 1..2)button(b,if(p.stage==1)"Анонс" else "Выпустить"){change{g.progress(p.name)}}}} }
@@ -67,5 +83,5 @@ class MainActivity : Activity() {
         button(b,"Отправить"){change{val id=java.util.UUID.randomUUID().toString();val name=item.selectedItem.toString();val q=qty.text.toString().toInt();val p=price.text.toString().toInt();if(spot)g.offerSale(id,name,q,p)else if(supply)g.proposeSupply(id,name,q,p,periods!!.text.toString().toInt())else g.proposeSale(id,name,q,p,periods!!.text.toString().toInt())}}
     }}
     private fun news() { form("Новости"){b->game!!.news.asReversed().take(100).forEach{label(b,it.text)}} }
-    @Deprecated("Legacy navigation for API 24+") override fun onBackPressed() { if(inOffice){safe{save();menu()}}else super.onBackPressed() }
+    @Deprecated("Legacy navigation for API 24+") override fun onBackPressed() { if(inOffice){safe{pauseMenu()}}else super.onBackPressed() }
 }

@@ -4,6 +4,8 @@
 1. Полностью прочитать docs/CONCEPT.md, всю папку docs (особенно UI-PRINCIPLES.md и NATIVE-0.9.md и COMMERCE-0.9.1.md), оригинальный DOCX в архиве, CHANGELOG.md, STATUS.md и HANDOFF.md.
 2. Проверить SHA, ветку и GitHub Actions. Изучить исходники и тесты обеих реализаций.
 3. Kotlin-проект: android-native/. Сборка Gradle 8.9/JDK 17/Android SDK 35: gradle -p android-native :app:assembleAutomotiveDebug :app:assembleTechnologyDebug. Открывать android-native в Android Studio. Дизайн: app/src/main/res/.
-4. Python 0.8.1 сохранён как эталон: python -m unittest discover -v. Kotlin JVM-тест: kotlinc android-native/app/src/main/java/org/tycoon2/nativegame/{Game,Commerce}.kt android-native/tests/*.kt -include-runtime -d native-tests.jar; java -jar native-tests.jar.
+4. Python 0.8.1 сохранён как эталон: python -m unittest discover -v. Kotlin JVM-тест: kotlinc android-native/app/src/main/java/org/tycoon2/nativegame/{Game,Commerce,GameClock}.kt android-native/tests/*.kt -include-runtime -d native-tests.jar; java -jar native-tests.jar.
 
-Core 0.9.2: 28/28 Kotlin JVM-сценариев, 100/100 Python. APK 0.9.1 собраны; запуск не проверен. Commerce подключён к Game, сохранениям и исходному коду UI рынка; перенос не завершён. См. docs/INTEGRATION-0.9.2.md и последнее уточнение UI-PRINCIPLES.md. Проверка Gradle: `gradle -p android-native :app:testAutomotiveDebugUnitTest`. GitHub — источник истины; main проверенная база, отдельные ветки для разработки. Каждый отчёт — полный комплект, состояние, точка продолжения и сообщение новому чату.
+Core 0.9.3: 35/35 Kotlin JVM-сценариев, 100/100 Python. APK 0.9.2 собраны; запуск не проверен. Commerce подключён к Game, сохранениям и исходному коду UI рынка; перенос не завершён. См. docs/INTEGRATION-0.9.2.md и последнее уточнение UI-PRINCIPLES.md. Проверка Gradle: `gradle -p android-native :app:testAutomotiveDebugUnitTest`. GitHub — источник истины; main проверенная база, отдельные ветки для разработки. Каждый отчёт — полный комплект, состояние, точка продолжения и сообщение новому чату.
+
+Естественное время без управления скоростью: docs/TIME-0.9.3.md. Это пробный темп, подлежащий игровому тестированию.

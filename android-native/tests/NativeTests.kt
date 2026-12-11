@@ -20,4 +20,5 @@ fun main() {
     println("$passed/10 PASS")
     commerceTests()
     integrationTests()
+    clockTests()
 }

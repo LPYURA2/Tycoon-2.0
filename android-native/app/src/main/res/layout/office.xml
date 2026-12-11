@@ -2,13 +2,12 @@
     <LinearLayout android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
         <TextView android:id="@+id/budget" android:textSize="18sp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"/>
         <TextView android:id="@+id/date" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
-        <Button android:id="@+id/menu" android:text="Меню" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+        <Button android:id="@+id/menu" android:text="Пауза" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
     </LinearLayout>
     <TextView android:id="@+id/headline" android:singleLine="true" android:ellipsize="end" android:layout_width="match_parent" android:layout_height="wrap_content"/>
     <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <ScrollView android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"><TextView android:id="@+id/sales" android:padding="8dp" android:layout_width="match_parent" android:layout_height="wrap_content"/></ScrollView>
         <ImageView android:id="@+id/office_art" android:contentDescription="Офис" android:src="@drawable/office_art" android:scaleType="fitCenter" android:layout_width="0dp" android:layout_weight="3" android:layout_height="match_parent"/>
     </LinearLayout>
-    <LinearLayout android:id="@+id/time_controls" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content"/>
     <LinearLayout android:id="@+id/navigation" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content"/>
 </LinearLayout>
