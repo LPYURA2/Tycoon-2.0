@@ -48,7 +48,24 @@ class MainActivity : Activity() {
     private fun products() { form("Продукты"){b->val g=game!!;for(k in edition.kinds)button(b,"Создать: $k"){designer(k)};for(p in g.projects){label(b,p.name+": "+listOf("Прототип","Готов","Анонсирован","Выпущен")[p.stage]);if(p.stage in 1..2)button(b,if(p.stage==1)"Анонс" else "Выпустить"){change{g.progress(p.name)}}}} }
     private fun designer(kind:String) { form(kind){b->val g=game!!;val n=input(b,"Название модели");val price=input(b,"Цена","220",true);val plan=input(b,"План","10",true);val choices=g.roles(kind).map { r->label(b,r);Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Standard — 25","Pro — 45"));b.addView(this) } };label(b,"Сборка: 15 у.е. на единицу; прототип: 500 у.е., 2 месяца");button(b,"Оценить себестоимость"){Toast.makeText(this,"${g.cost(kind,choices.map{it.selectedItemPosition})} у.е.",Toast.LENGTH_SHORT).show()};button(b,"Разрабатывать"){change{g.create(n.text.toString(),kind,choices.map{it.selectedItemPosition},price.text.toString().toInt(),plan.text.toString().toInt())}}} }
     private fun factory() { form("Производство"){b->val g=game!!;label(b,"Общая мощность: 40 за месяц (пробный сценарий)");for(p in g.projects.filter{it.stage==3}){label(b,"${p.name}: склад ${p.stock}, всего продано ${p.sold}");val price=input(b,"Цена",p.price.toString(),true);val plan=input(b,"План",p.plan.toString(),true);button(b,"Применить"){change{g.configure(p.name,price.text.toString().toInt(),plan.text.toString().toInt())}}}} }
-    private fun market() { form("Рынок"){b->label(b,"Пробный каталог: Standard — 25, Pro — 45 у.е. Закупки включены в себестоимость. Контрактный рынок ещё переносится.")} }
+    private fun market() { form("Рынок и контракты"){b->val g=game!!
+        button(b,"Закупить комплектующие"){buyParts()}
+        button(b,"Предложить поставку комплектующих"){tradeForm(true,false)}
+        button(b,"Продать продукцию компании"){tradeForm(false,true)}
+        button(b,"Предложить долгосрочный контракт"){tradeForm(false,false)}
+        for((id,c) in g.contracts())label(b,"$id: ${c.offer.product}, ${c.state}, поставок ${c.delivered}/${c.periods}, пропуски ${c.sellerMisses}/${c.buyerMisses}")
+        for((id,o) in g.offers())label(b,"$id: ${o.product}, ${o.quantity} шт., ${o.state}")
+    } }
+    private fun choose(b:LinearLayout,values:List<String>):Spinner=Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,values);b.addView(this) }
+    private fun buyParts(){form("Закупка"){b->val g=game!!;val catalog=g.catalog();for((id,price,stock) in catalog)label(b,"$id: $price, у поставщика $stock, у вас ${g.inventory(id)}")
+        val choice=choose(b,catalog.map{it.first});val qty=input(b,"Целевой запас","10",true);val price=input(b,"Максимальная цена","45",true)
+        button(b,"Закупить"){change{g.buy(choice.selectedItem.toString(),qty.text.toString().toInt(),price.text.toString().toInt())}}
+    }}
+    private fun tradeForm(supply:Boolean,spot:Boolean){form(if(spot)"Коммерческое предложение" else "Контракт"){b->val g=game!!;val items=if(supply)g.catalog().map{it.first}else g.projects.filter{it.stage==3}.map{it.name}
+        if(items.isEmpty()){label(b,"Сначала выпустите продукт");return@form}
+        val item=choose(b,items);val qty=input(b,"Количество","10",true);val price=input(b,"Цена единицы",if(supply)"45" else "200",true);val periods=if(spot)null else input(b,"Месяцев","3",true)
+        button(b,"Отправить"){change{val id=java.util.UUID.randomUUID().toString();val name=item.selectedItem.toString();val q=qty.text.toString().toInt();val p=price.text.toString().toInt();if(spot)g.offerSale(id,name,q,p)else if(supply)g.proposeSupply(id,name,q,p,periods!!.text.toString().toInt())else g.proposeSale(id,name,q,p,periods!!.text.toString().toInt())}}
+    }}
     private fun news() { form("Новости"){b->game!!.news.asReversed().take(100).forEach{label(b,it.text)}} }
     @Deprecated("Legacy navigation for API 24+") override fun onBackPressed() { if(inOffice){safe{save();menu()}}else super.onBackPressed() }
 }

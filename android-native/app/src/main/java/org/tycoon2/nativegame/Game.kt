@@ -11,9 +11,30 @@ data class News(val month: Int, val text: String, val important: Boolean = false
 
 // Native slice, not yet a full port of the reference simulation.
 class Game(val edition: Edition, val owner: String) {
-    init { require(owner.isNotBlank() && owner.length <= 32) }
+    init { require(owner.isNotBlank() && owner.length <= 32 && owner !in listOf(SUPPLIER,RIVAL)) }
     var month = 0; private set
-    var cash = 40000L; private set
+    private var commerce = opening(40000)
+    val cash get()=commerce.balance(owner)
+    private fun opening(balance:Long)=Commerce().apply {
+        addCompany(owner,balance);addCompany(SUPPLIER,1000000);addCompany(RIVAL,40000)
+        plant(owner,40,50);plant(SUPPLIER,2000,30)
+        for(role in edition.kinds.flatMap{roles(it)}.distinct())for(m in 0..1){val id=partId(role,m);register(SUPPLIER,id);list(SUPPLIER,id,if(m==0)25 else 45);restoreOpening(SUPPLIER,id,100)}
+    }
+    private fun partId(role:String,m:Int)="part:$role:$m"
+    private fun productId(name:String)="model:$name"
+    fun catalog()=commerce.listingPrices().map{Triple(it.key,it.value,commerce.stock(SUPPLIER,it.key))}
+    fun inventory(id:String)=commerce.stock(owner,id)
+    fun companyBalance(id:String)=commerce.balance(id)
+    fun contracts()=commerce.allContracts()
+    fun offers()=commerce.allOffers()
+    fun buy(id:String,target:Int,maxPrice:Int)=commerce.source(owner,id,target,maxPrice)
+    fun proposeSupply(id:String,part:String,quantity:Int,price:Int,periods:Int) { require(part in commerce.listingPrices());commerce.propose(id,SUPPLIER,owner,part,quantity,price,periods,owner) }
+    fun proposeSale(id:String,name:String,quantity:Int,price:Int,periods:Int) { require(products.any{it.name==name && it.stage==3});commerce.propose(id,owner,RIVAL,productId(name),quantity,price,periods,owner) }
+    fun offerSale(id:String,name:String,quantity:Int,price:Int) { require(products.any{it.name==name && it.stage==3});commerce.offer(id,owner,RIVAL,productId(name),quantity,price) }
+    private fun decideTrade() {
+        for((id,c) in commerce.allContracts())if(c.state=="proposed" && c.proposer==owner){val o=c.offer;val other=if(o.seller==owner)o.buyer else o.seller;val acceptable=if(other==SUPPLIER)o.price>=commerce.listingPrices().getValue(o.product) && o.quantity<=100 else o.price<=220 && o.quantity<=20 && commerce.balance(other)>=o.quantity.toLong()*o.price;commerce.respondContract(id,other,acceptable)}
+        for((id,o) in commerce.allOffers())if(o.state=="open" && o.seller==owner && o.buyer==RIVAL){if(o.price>220 || o.quantity>20)commerce.respond(id,RIVAL,false) else if(commerce.stock(owner,o.product)>=o.quantity && commerce.balance(RIVAL)>=o.quantity.toLong()*o.price)commerce.respond(id,RIVAL,true)}
+    }
     var researchDue = -1; private set
     var first: String? = null; private set
     var rivalSold = 0L; private set
@@ -32,15 +53,15 @@ class Game(val edition: Edition, val owner: String) {
         return roles.zip(models).map { (r,m) -> Part(r, if(m==0) "Standard" else "Pro", if(m==0) 25 else 45, if(m==0) 65 else 85) }
     }
     fun cost(kind: String, models: List<Int>) = 15 + parts(kind, models).sumOf { it.cost }
-    fun research() { require(researchDue == -1 && cash >= 500) { "Исследование уже начато или недостаточно средств" }; cash -= 500; researchDue = month + 2 }
+    fun research() { require(researchDue == -1 && cash >= 500) { "Исследование уже начато или недостаточно средств" }; commerce.debit(owner,500); researchDue = month + 2 }
     fun create(name: String, kind: String, models: List<Int>, price: Int, plan: Int) {
         parts(kind, models)
         require(researched && cash >= 500 && name.isNotBlank() && name.length <= 40 && products.none { it.name == name } && price in 1..1000000 && plan in 0..10000) { "Проверьте исследование, бюджет и параметры проекта" }
-        cash -= 500; products += Product(name,kind,models.toList(),price,plan,month+2)
+        commerce.debit(owner,500); products += Product(name,kind,models.toList(),price,plan,month+2)
     }
     fun progress(name: String) {
         val p = products.first { it.name == name }; require(p.stage in 1..2) { "Проект не готов" }
-        p.stage++; history += News(month, if(p.stage==2) "$owner: анонс ${p.name}" else "$owner: выпуск ${p.name}")
+        p.stage++; if(p.stage==3)commerce.register(owner,productId(p.name)); history += News(month, if(p.stage==2) "$owner: анонс ${p.name}" else "$owner: выпуск ${p.name}")
     }
     fun configure(name: String, price: Int, plan: Int) { require(price in 1..1000000 && plan in 0..10000); val p = products.first { it.name == name }; p.price=price; p.plan=plan }
     private fun recordFirst(who: String) { if(first==null) { first=who; history += News(month,"$who: первое коммерческое внедрение технологии интеграции",true) } }
@@ -51,39 +72,49 @@ class Game(val edition: Edition, val owner: String) {
         if(month==3) history += News(month,"Northstar анонсирует новую модель")
         val rival = if(month>=4) 20 else 0
         if(rival>0) { if(rivalSold==0L) { history += News(month,"Northstar: первая продажа"); recordFirst("Northstar") }; rivalSold+=rival }
-        var capacity=40
-        if(cash>=50) cash-=50 else capacity=0
+        val previousContracts=commerce.allContracts();val previousOffers=commerce.allOffers()
+        decideTrade(); commerce.advance()
+        val wholesale=mutableMapOf<String,Int>()
+        for((id,c) in commerce.allContracts())if(c.offer.seller==owner){val n=c.delivered-(previousContracts[id]?.delivered?:0);if(n>0)wholesale[c.offer.product]=(wholesale[c.offer.product]?:0)+n*c.offer.quantity}
+        for((id,o) in commerce.allOffers())if(o.seller==owner && o.state=="accepted" && previousOffers[id]?.state!="accepted")wholesale[o.product]=(wholesale[o.product]?:0)+o.quantity
+        for((id,price,_) in catalog())commerce.produce(SUPPLIER,id,100,if(price==25)10 else 20)
         val demand=edition.kinds.associateWith { 60-rival }.toMutableMap()
         for(p in products) {
             p.lastSold=0
             if(p.stage!=3) continue
-            val unit=cost(p.kind,p.models); val n=minOf(p.plan,capacity,(cash/unit).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-            cash-=n.toLong()*unit; capacity-=n; p.stock+=n
+            val id=productId(p.name); val inputs=roles(p.kind).zip(p.models).associate{(r,m)->partId(r,m) to 1}
+            val target=minOf(p.plan,40,(cash/cost(p.kind,p.models)).coerceAtMost(40).toInt())
+            for(part in inputs.keys)commerce.source(owner,part,target,commerce.listingPrices().getValue(part))
+            commerce.produce(owner,id,p.plan,15,inputs)
             val quality=parts(p.kind,p.models).sumOf { it.quality } / p.models.size
             val quota=minOf(demand.getValue(p.kind), (demand.getValue(p.kind).toLong()*quality*3/p.price).toInt())
-            val sold=minOf(p.stock,quota); p.stock-=sold; demand[p.kind]=demand.getValue(p.kind)-sold
-            if(sold>0 && p.sold==0L) { history += News(month,"$owner: первая продажа ${p.name}"); recordFirst(owner); history += News(month,"Оценка ${p.name}: качество $quality, цена ${p.price}") }
-            p.sold+=sold; p.lastSold=sold; cash+=sold.toLong()*p.price
+            val retail=commerce.retail(owner,id,quota,p.price);val sold=retail+(wholesale[id]?:0);p.stock=commerce.stock(owner,id);demand[p.kind]=demand.getValue(p.kind)-retail
+            if(sold>0 && p.sold==0L) { history += News(month,"$owner: первая продажа ${p.name}"); recordFirst(owner); if(retail>0)history += News(month,"Оценка ${p.name}: качество $quality, цена ${p.price}") }
+            p.sold+=sold; p.lastSold=sold
         }
         return history.drop(start)
     }
     fun encode(): String {
         val p=Properties(); fun put(k:String,v:Any) { p.setProperty(k,v.toString()) }
-        put("version",1);put("edition",edition.name);put("owner",owner);put("month",month);put("cash",cash);put("research",researchDue);put("first",first?:"");put("rival",rivalSold)
+        put("version",2);put("commerce",commerce.encode());put("edition",edition.name);put("owner",owner);put("month",month);put("cash",cash);put("research",researchDue);put("first",first?:"");put("rival",rivalSold)
         put("products",products.size); products.forEachIndexed { i,x -> val k="p.$i."; put(k+"name",x.name);put(k+"kind",x.kind);put(k+"models",x.models.joinToString(","));put(k+"price",x.price);put(k+"plan",x.plan);put(k+"due",x.due);put(k+"stage",x.stage);put(k+"stock",x.stock);put(k+"sold",x.sold);put(k+"last",x.lastSold) }
         put("news",history.size);history.forEachIndexed { i,n -> put("n.$i.month",n.month);put("n.$i.text",n.text);put("n.$i.important",n.important) }
         return StringWriter().also { p.store(it,null) }.toString()
     }
     companion object {
+        const val SUPPLIER="Atlas Components"
+        const val RIVAL="Northstar"
         fun decode(edition: Edition, text: String): Game {
             val p=Properties().apply { load(StringReader(text)) }
             fun get(k:String)=requireNotNull(p.getProperty(k))
             fun num(k:String)=get(k).toInt()
-            require(num("version")==1 && get("edition")==edition.name)
-            val g=Game(edition,get("owner"));g.month=num("month");g.cash=get("cash").toLong();g.researchDue=num("research");g.first=get("first").ifEmpty { null };g.rivalSold=get("rival").toLong()
+            require(num("version") in 1..2 && get("edition")==edition.name)
+            val g=Game(edition,get("owner"));g.month=num("month");g.commerce=g.opening(get("cash").toLong());g.researchDue=num("research");g.first=get("first").ifEmpty { null };g.rivalSold=get("rival").toLong()
             require(g.month>=0 && g.cash>=0 && g.researchDue>=-1 && g.rivalSold>=0)
             repeat(num("products").also { require(it>=0) }) { i -> val k="p.$i."; val x=Product(get(k+"name"),get(k+"kind"),get(k+"models").split(',').map { it.toInt() },num(k+"price"),num(k+"plan"),num(k+"due"),num(k+"stage"),num(k+"stock"),get(k+"sold").toLong(),num(k+"last"));g.parts(x.kind,x.models);require(x.stage in 0..3 && x.price in 1..1000000 && x.plan in 0..10000 && x.stock>=0 && x.sold>=0 && x.lastSold>=0 && g.products.none { it.name==x.name });g.products+=x }
             repeat(num("news").also { require(it>=0) }) { i -> val m=num("n.$i.month"); require(m in 0..g.month);g.history+=News(m,get("n.$i.text"),get("n.$i.important").toBooleanStrict()) }
+            if(num("version")==2) { g.commerce=Commerce.decode(get("commerce"));require(g.commerce.month==g.month && g.cash==get("cash").toLong());for(x in g.products.filter{it.stage==3})require(g.commerce.stock(g.owner,g.productId(x.name))==x.stock) }
+            else { for(x in g.products.filter{it.stage==3}){val id=g.productId(x.name);g.commerce.register(g.owner,id);g.commerce.restoreOpening(g.owner,id,x.stock)};g.commerce.restoreMonth(g.month) }
             return g
         }
     }

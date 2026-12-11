@@ -67,4 +67,37 @@ class Commerce {
     fun retail(company:String,product:String,demand:Int,price:Int):Int {
         require(makers[product]==company && demand>=0 && price>0);val n=minOf(stock(company,product),demand);val cash=Math.addExact(balance(company),n.toLong()*price);stocks[company to product]=stock(company,product)-n;wallets[company]=cash;return n
     }
+    fun debit(company:String,amount:Long) { require(amount>=0 && balance(company)>=amount); wallets[company]=balance(company)-amount }
+    fun restoreOpening(company:String,product:String,quantity:Int) { require(month==0 && company in wallets && product in makers && quantity>=0); stocks[company to product]=quantity }
+    fun restoreMonth(value:Int) { require(month==0 && value>=0);month=value }
+    fun listingPrices()=listings.toMap()
+    fun allContracts()=contracts.toMap()
+    fun allOffers()=offers.toMap()
+    fun encode():String {
+        val p=java.util.Properties()
+        fun rows(key:String,items:List<List<Any>>) { p.setProperty(key,items.size.toString());items.forEachIndexed { i,row -> row.forEachIndexed { j,v -> p.setProperty("$key.$i.$j",v.toString()) } } }
+        p.setProperty("month",month.toString())
+        rows("wallet",wallets.map{listOf(it.key,it.value)});rows("maker",makers.map{listOf(it.key,it.value)})
+        rows("stock",stocks.map{listOf(it.key.first,it.key.second,it.value)});rows("plant",plants.map{listOf(it.key,it.value.capacity,it.value.overhead,it.value.remaining)})
+        rows("listing",listings.map{listOf(it.key,it.value)})
+        fun fields(o:Offer)=listOf(o.seller,o.buyer,o.product,o.quantity,o.price,o.state)
+        rows("offer",offers.map{listOf(it.key)+fields(it.value)})
+        rows("contract",contracts.map{(id,c)->listOf(id)+fields(c.offer)+listOf(c.proposer,c.periods,c.state,c.due,c.delivered,c.sellerMisses,c.buyerMisses)})
+        return java.io.StringWriter().also{p.store(it,null)}.toString()
+    }
+    companion object {
+        fun decode(text:String):Commerce {
+            val p=java.util.Properties().apply{load(java.io.StringReader(text))};val c=Commerce()
+            fun get(k:String)=requireNotNull(p.getProperty(k))
+            fun rows(k:String,n:Int,fn:(List<String>)->Unit){repeat(get(k).toInt().also{require(it>=0)}){i->fn(List(n){j->get("$k.$i.$j")})}}
+            rows("wallet",2){c.addCompany(it[0],it[1].toLong())};rows("maker",2){c.register(it[1],it[0])}
+            rows("stock",3){c.restoreOpening(it[0],it[1],it[2].toInt())}
+            rows("plant",4){c.plant(it[0],it[1].toInt(),it[2].toInt());val left=it[3].toInt();require(left in 0..it[1].toInt());c.plants[it[0]]=c.plants.getValue(it[0]).copy(remaining=left)}
+            rows("listing",2){c.list(c.makers.getValue(it[0]),it[0],it[1].toInt())}
+            fun offer(a:List<String>)=Offer(a[1],a[2],a[3],a[4].toInt(),a[5].toInt(),a[6]).also{c.validate(it);require(it.state in listOf("open","accepted","rejected"))}
+            rows("offer",7){require(it[0] !in c.offers);c.offers[it[0]]=offer(it)}
+            rows("contract",14){a->val x=Contract(offer(a),a[7],a[8].toInt(),a[9],a[10].toInt(),a[11].toInt(),a[12].toInt(),a[13].toInt());require(a[0] !in c.contracts && x.proposer in listOf(x.offer.seller,x.offer.buyer) && x.periods>0 && x.state in listOf("proposed","active","rejected","fulfilled","ended_with_misses") && listOf(x.due,x.delivered,x.sellerMisses,x.buyerMisses).all{it>=0} && x.delivered.toLong()+x.sellerMisses+x.buyerMisses<=x.periods);c.contracts[a[0]]=x}
+            c.restoreMonth(get("month").toInt());return c
+        }
+    }
 }

@@ -19,4 +19,5 @@ fun main() {
     test("wrong edition save") { check(runCatching { Game.decode(Edition.technology,game().encode()) }.isFailure) }
     println("$passed/10 PASS")
     commerceTests()
+    integrationTests()
 }
