@@ -82,6 +82,8 @@ class MainActivity : Activity() {
         val item=choose(b,items);val qty=input(b,"Количество","10",true);val price=input(b,"Цена единицы",if(supply)"45" else "200",true);val periods=if(spot)null else input(b,"Месяцев","3",true)
         button(b,"Отправить"){change{val id=java.util.UUID.randomUUID().toString();val name=item.selectedItem.toString();val q=qty.text.toString().toInt();val p=price.text.toString().toInt();if(spot)g.offerSale(id,name,q,p)else if(supply)g.proposeSupply(id,name,q,p,periods!!.text.toString().toInt())else g.proposeSale(id,name,q,p,periods!!.text.toString().toInt())}}
     }}
-    private fun news() { form("Новости"){b->game!!.news.asReversed().take(100).forEach{label(b,it.text)}} }
+    private fun news() { form("Новости"){b->button(b,"История технологий"){technologyHistory()};button(b,"Модели конкурента"){rivalCatalog()};game!!.news.asReversed().take(100).forEach{label(b,it.text)}} }
+    private fun technologyHistory(){form("История технологий"){b->val g=game!!;if(!g.verifiedHistory)label(b,"История до перехода на новый формат неполная. Первенство по отраслям не утверждается.");for(m in g.milestones.asReversed().filter{it.stage=="commercial"||it.company==g.owner})label(b,"%02d.%d — %s: %s / %s".format(m.month%12+1,2000+m.month/12,m.company,if(m.stage=="research")"исследование" else "подтверждённая продажа",m.scope))}}
+    private fun rivalCatalog(){form("Модели конкурента"){b->val g=game!!;for(p in g.rivalProjects.filter{it.stage==3}){label(b,"${p.name}: цена ${p.price}, продано ${p.sold}, остаток ${p.stock}");g.reviews.lastOrNull{it.product=="rival:${p.name}"}?.let{label(b,"Экономные: ${it.value}/100; энтузиасты: ${it.enthusiast}/100")}}}}
     @Deprecated("Legacy navigation for API 24+") override fun onBackPressed() { if(inOffice){safe{pauseMenu()}}else super.onBackPressed() }
 }

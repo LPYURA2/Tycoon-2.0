@@ -22,4 +22,5 @@ fun main() {
     integrationTests()
     clockTests()
     rivalTests()
+    marketTests()
 }
