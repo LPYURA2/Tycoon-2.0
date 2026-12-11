@@ -1,0 +1,8 @@
+{
+  "button_color": [0.18, 0.39, 0.52, 1],
+  "office_background": [0.17, 0.36, 0.48],
+  "button_height": 46,
+  "padding": 8,
+  "spacing": 5,
+  "sales_width": 0.28
+}

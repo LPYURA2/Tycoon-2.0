@@ -2,7 +2,6 @@
 from pathlib import Path
 from kivy.app import App
 from kivy.clock import Clock
-from kivy.graphics import Color, Mesh, Rectangle
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -11,7 +10,8 @@ from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
-from kivy.uix.widget import Widget
+from office_view import Office
+from ui_theme import load_theme
 from game_session import Session, EDITIONS, TECH
 try:
     from edition import EDITION
@@ -21,48 +21,24 @@ except ImportError:
 NAMES = {'car':'Автомобиль','phone':'Смартфон','console':'Консоль'}
 TITLE = 'Automotive Empire' if EDITION=='automotive' else 'Technology Empire'
 
-class Office(Widget):
-    def __init__(self, **kw):
-        super().__init__(**kw); self.bind(pos=self.draw,size=self.draw)
-    def draw(self,*_):
-        self.canvas.clear()
-        scale=min(self.width/16,self.height/11); ox=self.center_x-8*scale; oy=self.center_y-5.5*scale
-        def point(x,y,z=0): return (ox+(8+(x-y)*.85)*scale,oy+(2+(x+y)*.43+z)*scale)
-        def poly(points,rgb):
-            v=[]
-            for x,y,z in points: v.extend((*point(x,y,z),0,0))
-            Color(*rgb); Mesh(vertices=v,indices=list(range(len(points))),mode='triangle_fan')
-        def block(x,y,z,a,b,h,c):
-            poly([(x,y,z),(x+a,y,z),(x+a,y,z+h),(x,y,z+h)],tuple(t*.78 for t in c))
-            poly([(x,y,z),(x,y+b,z),(x,y+b,z+h),(x,y,z+h)],tuple(t*.60 for t in c))
-            poly([(x,y,z+h),(x+a,y,z+h),(x+a,y+b,z+h),(x,y+b,z+h)],c)
-        with self.canvas:
-            Color(.17,.36,.48); Rectangle(pos=self.pos,size=self.size)
-            block(0,0,-.3,8,8,.3,(.72,.67,.57))
-            block(0,7.8,0,8,.2,2.7,(.78,.82,.83)); block(7.8,0,0,.2,8,2.7,(.64,.72,.76))
-            for x in (1,3.3,5.6): block(x,7.62,1.1,1.6,.18,1.1,(.47,.74,.85))
-            for x,y in ((1.2,5),(4.5,5),(1.2,2),(4.5,2)):
-                block(x,y,0,1.7,.8,.65,(.62,.45,.28)); block(x+.5,y+.2,.65,.6,.18,.45,(.24,.34,.39))
-                block(x+.5,y-.6,0,.6,.5,.5,(.19,.25,.30))
-            block(6.7,6.6,0,.7,.7,.5,(.38,.29,.21)); block(6.8,6.7,.5,.5,.5,.7,(.26,.55,.31))
-
 class TycoonApp(App):
     def build(self):
         self.title=TITLE; self.session=Session(EDITION,Path(self.user_data_dir)/'world.json')
-        self.root_box=BoxLayout(orientation='vertical',padding=dp(8),spacing=dp(5))
+        self.theme=load_theme()
+        self.root_box=BoxLayout(orientation='vertical',padding=dp(self.theme['padding']),spacing=dp(self.theme['spacing']))
         self.speed=0; self.elapsed=0; self.modal=None; self.in_office=False
         self.month_seconds=6; self.config.setdefaults('game', {'month_seconds':'6'})
         self.month_seconds=self.config.getint('game','month_seconds') if self.config.getint('game','month_seconds') in (3,6,12) else 6
         Clock.schedule_interval(self.tick,.25); self.menu(); return self.root_box
     def button(self,text,fn):
-        b=Button(text=text,size_hint_y=None,height=dp(46),background_normal='',background_color=(.18,.39,.52,1)); b.bind(on_release=lambda *_:self.safe(fn)); return b
+        b=Button(text=text,size_hint_y=None,height=dp(self.theme['button_height']),background_normal='',background_color=self.theme['button_color']); b.bind(on_release=lambda *_:self.safe(fn)); return b
     def label(self,text='',**kw): return Label(text=text,**kw)
     def safe(self,fn):
         try: fn()
         except (ValueError,KeyError,OSError) as exc: self.dialog('Не удалось выполнить',lambda b:self.line(b,str(exc)))
     def menu(self):
         self.speed=0; self.in_office=False; r=self.root_box; r.clear_widgets()
-        r.add_widget(self.label(TITLE,font_size='30sp')); r.add_widget(Office())
+        r.add_widget(self.label(TITLE,font_size='30sp')); r.add_widget(Office(EDITION,self.theme))
         r.add_widget(self.button('Новая игра',self.new_dialog)); b=self.button('Продолжить',self.resume_game); b.disabled=not self.session.path.exists(); r.add_widget(b)
         r.add_widget(self.button('Настройки',self.settings))
     def dialog(self,title,fill):
@@ -91,14 +67,14 @@ class TycoonApp(App):
     def set_month_seconds(self,n):
         self.month_seconds=n; self.config.set('game','month_seconds',str(n)); self.config.write(); self.modal.dismiss()
     def office(self):
-        self.in_office=True; r=self.root_box; r.clear_widgets(); top=BoxLayout(size_hint_y=None,height=dp(48),spacing=dp(4))
+        self.in_office=True; r=self.root_box; r.clear_widgets(); top=BoxLayout(size_hint_y=None,height=dp(max(48,self.theme['button_height'])),spacing=dp(4))
         self.budget=self.label(); self.date=self.label(); top.add_widget(self.budget); top.add_widget(self.date); top.add_widget(self.button('Меню',self.leave)); r.add_widget(top)
         self.headline=self.label(size_hint_y=None,height=dp(36),shorten=True,shorten_from='right'); self.headline.bind(width=lambda w,v:setattr(w,'text_size',(v,None))); r.add_widget(self.headline)
-        mid=BoxLayout(); self.sales_label=self.label(size_hint_x=.28,halign='left',valign='top'); self.sales_label.bind(size=lambda w,v:setattr(w,'text_size',v)); mid.add_widget(self.sales_label); mid.add_widget(Office()); r.add_widget(mid)
-        time=BoxLayout(size_hint_y=None,height=dp(46),spacing=dp(4))
+        mid=BoxLayout(); self.sales_label=self.label(size_hint_x=self.theme['sales_width'],halign='left',valign='top'); self.sales_label.bind(size=lambda w,v:setattr(w,'text_size',v)); mid.add_widget(self.sales_label); mid.add_widget(Office(EDITION,self.theme)); r.add_widget(mid)
+        time=BoxLayout(size_hint_y=None,height=dp(self.theme['button_height']),spacing=dp(4))
         for title,speed in [('Пауза',0),('▶',1),('▶▶',3)]: time.add_widget(self.button(title,lambda s=speed:self.set_speed(s)))
         time.add_widget(self.button('+ месяц',self.advance)); r.add_widget(time)
-        nav=BoxLayout(size_hint_y=None,height=dp(48),spacing=dp(4))
+        nav=BoxLayout(size_hint_y=None,height=dp(max(48,self.theme['button_height'])),spacing=dp(4))
         for title,fn in [('Продукты',self.products),('НИОКР',self.research),('Завод',self.factory),('Рынок',self.market),('Новости',self.news)]: nav.add_widget(self.button(title,fn))
         r.add_widget(nav); self.refresh()
     def leave(self): self.session.save(); self.menu()
