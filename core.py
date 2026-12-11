@@ -1,10 +1,11 @@
-"""Tycoon Core 0.5: deterministic monthly simulation, standard library only."""
+"""Tycoon Core 0.6: deterministic monthly simulation, standard library only."""
 from dataclasses import dataclass, field, asdict
 import json
 from pathlib import Path
 import tempfile
 import os
 from economy import Economy
+from lifecycle import Lifecycle
 
 @dataclass
 class Technology:
@@ -44,7 +45,7 @@ class Project:
     technology: str
     due: int
 
-class World(Economy):
+class World(Economy, Lifecycle):
     def __init__(self, year, technologies, companies, historical=(), month=1):
         if not 1 <= month <= 12:
             raise ValueError('Invalid month')
@@ -56,6 +57,7 @@ class World(Economy):
             raise ValueError('Duplicate IDs')
         self.history, self.firsts, self.products, self.projects = [], {}, {}, {}
         self._init_economy()
+        self._init_lifecycle()
         for e in historical:
             if not 1 <= e.month <= 12 or (e.year, e.month) >= (year, month):
                 raise ValueError('Historical facts must precede start')
@@ -96,12 +98,17 @@ class World(Economy):
         c.knowledge.add(tech_id)
         return self._record('research', company_id, tech_id)
 
-    def release(self, company_id, product_id, technologies):
+    def release(self, company_id, product_id, technologies, *, defer_commercial=False, prepared=False):
         c = self.companies[company_id]
         technologies = tuple(dict.fromkeys(technologies))
         if product_id in self.products or not technologies or not set(technologies) <= c.knowledge:
             raise ValueError('Invalid product or unavailable technology')
+        if product_id in self.prototypes and not prepared:
+            raise ValueError("Product ID reserved by prototype")
         self.products[product_id] = (company_id, self.year, technologies)
+        if defer_commercial:
+            self.adoption[product_id] = None
+            return [self._record("product_released", company_id, product_id)]
         return [self._record('commercial', company_id, t) for t in technologies]
 
     def _step(self):
@@ -125,7 +132,9 @@ class World(Economy):
                     continue
                 break  # one autonomous decision per month
 
+        self._prototype_step()
         self._economic_step()
+        self._review_step()
 
     def advance_months(self, months=1):
         if type(months) is not int or months <= 0:
@@ -142,11 +151,11 @@ class World(Economy):
         return [f'{e.year}: {e.company} — {"first " if e.first else ""}{e.kind}: {e.subject}' for e in self.history]
 
     def snapshot(self):
-        return {'version': 4, 'year': self.year, 'month': self.month,
+        return {'version': 5, 'year': self.year, 'month': self.month,
                 'technologies': [asdict(t) for t in self.technologies.values()],
                 'companies': [{**asdict(c), 'knowledge': sorted(c.knowledge)} for c in self.companies.values()],
                 'history': [asdict(e) for e in self.history],
-                'economy': self._economy_snapshot(), 'products': self.products, 'projects': [asdict(p) for p in self.projects.values()]}
+                'life': self._life_snapshot(), 'economy': self._economy_snapshot(), 'products': self.products, 'projects': [asdict(p) for p in self.projects.values()]}
 
     def save(self, path):
         path = Path(path)
@@ -163,7 +172,7 @@ class World(Economy):
     @classmethod
     def load(cls, path):
         d = json.loads(Path(path).read_text(encoding='utf-8'))
-        if d['version'] not in (1, 2, 3, 4):
+        if d['version'] not in (1, 2, 3, 4, 5):
             raise ValueError('Unsupported save version')
         w = cls(d['year'], [Technology(**t) for t in d['technologies']],
                 [Company(**c) for c in d['companies']], month=d['month'])
@@ -180,6 +189,7 @@ class World(Economy):
             if key in w.projects or p.company not in w.companies or p.technology not in w.technologies or p.due <= w.tick or p.technology in w.companies[p.company].knowledge:
                 raise ValueError('Invalid active project')
             w.projects[key] = p
-        if d['version'] in (2, 3, 4):
+        if d['version'] in (2, 3, 4, 5):
             w._restore_economy(d['economy'])
+        if d["version"] == 5: w._restore_life(d["life"])
         return w

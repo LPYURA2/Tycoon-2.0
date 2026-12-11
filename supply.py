@@ -108,6 +108,7 @@ class Supply(Designs):
         held = self.holdings.setdefault(buyer, {})
         held[product] = held.get(product, 0) + quantity
         self._account(buyer, 'purchases', total); self._account(seller, 'wholesale', total)
+        self._note_sale(product)
 
     def propose_contract(self, cid, seller, buyer, product, quantity, price, periods, proposer):
         if (cid in self.contracts or seller == buyer or buyer not in self.companies

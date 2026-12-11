@@ -49,7 +49,7 @@ class Designs:
                     estimated_unit_cost=cost + assembly_cost, quality=quality,
                     performance=main['performance'], efficiency=main['efficiency'])
 
-    def launch_design(self, owner, product, kind, parts, technology, market, price, assembly_cost, plan):
+    def _validate_design_launch(self, owner, product, kind, parts, technology, market, price, assembly_cost, plan):
         design = self.preview_design(owner, kind, parts, assembly_cost)
         whole(price); whole(plan, 0)
         if (market not in self.markets or technology not in self.companies[owner].knowledge
@@ -58,9 +58,19 @@ class Designs:
             raise ValueError('Invalid market, product or unavailable integration technology')
         if any('@'+p in self.markets for p in parts.values()):
             raise ValueError('Reserved component selector collision')
-        self.release(owner, product, [technology])
+        return design
+
+    def launch_design(self, owner, product, kind, parts, technology, market, price, assembly_cost, plan):
+        design = self._validate_design_launch(owner, product, kind, parts, technology, market, price, assembly_cost, plan)
+        p = self.prototypes.get(product)
+        if p is not None and (p["stage"] != "announced" or
+                [p[k] for k in ("owner","kind","parts","technology","market","price","assembly_cost","plan")] !=
+                [owner,kind,parts,technology,market,price,assembly_cost,plan]):
+            raise ValueError("Prototype must be announced and specification unchanged")
+        self.release(owner, product, [technology], defer_commercial=True, prepared=p is not None)
         self.configure(product, market, price, assembly_cost, design['quality'], plan)
         self.recipes[product] = {'@'+p: 1 for p in parts.values()}
         self.designs[product] = deepcopy(design)
+        if p is not None: p["stage"] = "launched"
         self._record('design_launched', owner, product)
         return deepcopy(design)

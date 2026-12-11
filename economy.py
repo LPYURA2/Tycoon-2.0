@@ -83,6 +83,7 @@ class Economy(Supply):
         h = self.holdings.setdefault(buyer,{})
         h[o.product] = h.get(o.product,0) + o.quantity
         self._account(buyer,'purchases',total); self._account(o.seller,'wholesale',total)
+        self._note_sale(o.product)
         o.status = 'accepted'
         self._record('wholesale_sale',o.seller,id)
 
@@ -92,7 +93,7 @@ class Economy(Supply):
         o.status = 'rejected'; self._record('offer_rejected',buyer,id)
 
     def ai_product(self, company, product, technologies, market, price, cost, quality, plan, retail=True):
-        if company not in self.companies or not self.companies[company].autonomous or market not in self.markets or product in self.products or product in self.ai_catalog:
+        if company not in self.companies or not self.companies[company].autonomous or market not in self.markets or product in self.products or product in self.ai_catalog or product in self.prototypes:
             raise ValueError('Invalid candidate')
         if type(retail) is not bool: raise ValueError('Invalid channel')
         technologies = list(technologies)
@@ -104,7 +105,7 @@ class Economy(Supply):
         for pid,args in sorted(self.ai_catalog.items()):
             c,tech,market,price,cost,q,plan,retail = args
             if pid not in self.products and set(tech) <= self.companies[c].knowledge and self.companies[c].cash >= cost and self.plants.get(c,(0,0))[0] > 0:
-                self.release(c,pid,tech); self.configure(pid,market,price,cost,q,plan,retail)
+                self.release(c,pid,tech,defer_commercial=True); self.configure(pid,market,price,cost,q,plan,retail)
         self._supply_step()
         remaining = {}
         for cid,(cap,overhead) in sorted(self.plants.items()):
@@ -134,13 +135,14 @@ class Economy(Supply):
         for market,(demand,ref) in sorted(self.markets.items()):
             pool = {p:l for p,l in self.lines.items() if l.market == market and l.retail and l.stock and l.price <= ref*2}
             while demand and pool:
-                weights = {p:max(1,l.quality*ref//l.price) for p,l in pool.items()}
+                weights = {p:self._retail_weight(p,ref) for p in pool}
                 total = sum(weights.values()); initial = demand
                 for p in sorted(pool,key=lambda p:(-weights[p],p)):
                     l=pool[p]; n=min(l.stock,demand,max(1,initial*weights[p]//total))
                     if not n: continue
                     l.stock -= n; l.sold += n; demand -= n
                     c=self.products[p][0]; self.companies[c].cash += n*l.price; self._account(c,'retail',n*l.price)
+                    self._note_sale(p)
                 pool={p:l for p,l in pool.items() if l.stock}
 
     def _economy_snapshot(self):
