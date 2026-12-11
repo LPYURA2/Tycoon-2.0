@@ -1,1 +1,7 @@
-<resources><color name="game_bg">#263C4A</color></resources>
+<resources>
+    <color name="game_bg">#E6EDF1</color>
+    <color name="game_ink">#263E4B</color>
+    <color name="game_muted">#58717E</color>
+    <color name="game_blue">#287D99</color>
+    <color name="game_surface">#FFFFFF</color>
+</resources>

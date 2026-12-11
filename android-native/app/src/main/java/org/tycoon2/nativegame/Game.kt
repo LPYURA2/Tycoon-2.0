@@ -32,6 +32,17 @@ class Game(val edition: Edition, val owner: String) {
     fun proposeSupply(id:String,part:String,quantity:Int,price:Int,periods:Int) { require(part in commerce.listingPrices());commerce.propose(id,SUPPLIER,owner,part,quantity,price,periods,owner) }
     fun proposeSale(id:String,name:String,quantity:Int,price:Int,periods:Int) { require(products.any{it.name==name && it.stage==3});commerce.propose(id,owner,RIVAL,productId(name),quantity,price,periods,owner) }
     fun offerSale(id:String,name:String,quantity:Int,price:Int) { require(products.any{it.name==name && it.stage==3});commerce.offer(id,owner,RIVAL,productId(name),quantity,price) }
+    fun inbox()=commerce.allContracts().filterValues{it.state=="proposed"&&it.proposer!=owner&&(it.offer.seller==owner||it.offer.buyer==owner)}
+    fun answerIncoming(id:String,accept:Boolean){require(id in inbox()){ "Предложение уже обработано" };commerce.respondContract(id,owner,accept)}
+    private fun incoming(demand:Map<String,Int>){
+        fun available(product:String,proposer:String)=commerce.allContracts().none{(id,c)->c.offer.product==product&&c.proposer==proposer&&(c.state in listOf("proposed","active")||id.substringAfterLast(':').toIntOrNull()?.let{month-it<6}==true)}
+        val needs=linkedMapOf<String,Int>();var capacity=40
+        for(p in products.filter{it.stage==3}){val n=minOf(p.plan,capacity);capacity-=n;for((r,m) in roles(p.kind).zip(p.models)){val id=partId(r,m);needs[id]=(needs[id]?:0)+n}}
+        for((id,n) in needs){val q=(n-commerce.stock(owner,id)).coerceAtLeast(0);val price=commerce.listingPrices().getValue(id)
+            if(q>0&&available(id,SUPPLIER)&&commerce.stock(SUPPLIER,id)>=q&&cash>=q.toLong()*price){commerce.propose("in:$id:$month",SUPPLIER,owner,id,q,price,3,SUPPLIER);break}}
+        for(p in products.filter{it.stage==3&&it.stock>0}){val id=productId(p.name);val q=minOf(p.stock,(demand.getValue(p.kind)-commerce.stock(RIVAL,id)).coerceAtLeast(0),20);val price=minOf(p.price,220)
+            if(q>0&&available(id,RIVAL)&&commerce.balance(RIVAL)>=q.toLong()*price){commerce.propose("in:$id:$month",owner,RIVAL,id,q,price,2,RIVAL);break}}
+    }
     private fun decideTrade() {
         for((id,c) in commerce.allContracts())if(c.state=="proposed" && c.proposer==owner){val o=c.offer;val other=if(o.seller==owner)o.buyer else o.seller;val acceptable=if(other==SUPPLIER)o.price>=commerce.listingPrices().getValue(o.product) && o.quantity<=100 else o.price<=220 && o.quantity<=20 && commerce.balance(other)>=o.quantity.toLong()*o.price;commerce.respondContract(id,other,acceptable)}
         for((id,o) in commerce.allOffers())if(o.state=="open" && o.seller==owner && o.buyer==RIVAL){if(o.price>220 || o.quantity>20)commerce.respond(id,RIVAL,false) else if(commerce.stock(owner,o.product)>=o.quantity && commerce.balance(RIVAL)>=o.quantity.toLong()*o.price)commerce.respond(id,RIVAL,true)}
@@ -139,6 +150,7 @@ class Game(val edition: Edition, val owner: String) {
             val review=memory.evaluate(month,id,p.price,quality,benchmark,220)
             if(review!=null)history+=News(month,"$company: ${p.name} — экономные ${review.value}/100, энтузиасты ${review.enthusiast}/100. "+(if(p.price>220)"Цена выше ориентира рынка. " else "Доступная цена. ")+(if(quality<benchmark)"Уступает лидеру по качеству." else "Качество на уровне лидера."))
         }
+        incoming(demand)
         return history.drop(start)
     }
     fun encode(): String {
