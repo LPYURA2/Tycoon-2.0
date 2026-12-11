@@ -10,6 +10,6 @@
 
 Core 0.8: первый Android-срез на существующем Core 0.7. 96 локальных тестов. Kivy UI и конфигурация Android подготовлены, APK/запуск не подтверждены. Python 3.10+ для ядра.
 
-Сборка: `python prepare_android.py automotive android-build` или `python prepare_android.py technology android-build-tech`, затем в соответствующем каталоге `buildozer android debug`. В GitHub Actions есть ручной workflow Android prototype. Для локального запуска UI с Kivy — `python main.py` (по умолчанию automotive). Имена приложений рабочие.
+Сборка: `python prepare_android.py automotive android-build` или `python prepare_android.py technology android-build-tech`, затем в соответствующем каталоге `buildozer android debug`. В GitHub Actions есть workflow Android prototype (push в feature/core-0.8-android или ручной запуск). Для локального запуска UI с Kivy — `python main.py` (по умолчанию automotive). Имена приложений рабочие.
 
 GitHub — источник истины: https://github.com/LPYURA2/Tycoon-2.0. Main — проверенная база; отдельные ветки для разработки. Каждый отчёт содержит полный комплект, состояние, точку продолжения и сообщение новому чату.

@@ -1,5 +1,7 @@
 name: Android prototype
 on:
+  push:
+    branches: [feature/core-0.8-android]
   workflow_dispatch:
 permissions:
   contents: read
