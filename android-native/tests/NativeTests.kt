@@ -48,4 +48,5 @@ fun main() {
     industrialTests()
     logisticsTests()
     supplierTests()
+    automakerTests()
 }

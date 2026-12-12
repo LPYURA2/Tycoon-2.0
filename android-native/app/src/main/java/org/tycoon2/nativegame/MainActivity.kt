@@ -95,7 +95,7 @@ class MainActivity : Activity() {
         valueRow(left,"Страна основания",country.nameAt(0));button(left,"Выбрать страну"){countryPicker(name.text.toString(),country)}
         heading(right,"1980");label(right,"Небольшая компания · доллар США (игровой расчёт)");valueRow(right,"Начальный бюджет",money(150000L));valueRow(right,"Мастерская","10 машин / мес.");valueRow(right,"Первый автосалон","10 машин / мес.");illustration(right,0)
         divider(b);label(b,"Январь 1980 · стандартный старт");if(prefs.contains("world"))label(b,"Создание компании заменит существующее сохранение.")
-        button(b,"Создать компанию"){val next=Game(edition,name.text.toString().trim(),1980,true,country,true,true);next.enableRegionalLogistics();next.enableIndependentSuppliers();game=next;clock.restore(0);pendingNews.clear();save();close();office()}
+        button(b,"Создать компанию"){val next=Game(edition,name.text.toString().trim(),1980,true,country,true,true);next.enableRegionalLogistics();next.enableIndependentSuppliers();next.enableAutonomousIndustry();game=next;clock.restore(0);pendingNews.clear();save();close();office()}
     }}
     private fun countryPicker(companyName:String,initial:Country){form("Выбор страны"){b->
         val row=split(b);val left=column(row,1f);val center=column(row,2.2f);val detail=column(row,1.5f)
@@ -349,6 +349,7 @@ class MainActivity : Activity() {
             label(b,"Фактическая розница всех активных рынков: ${g.retailTotal}")
             for(p in g.projects.filter{it.stage==3})label(b,"${g.owner} · ${p.name} · текущая цена ${money(p.price.toLong())} · розница ${g.retailLast(p.name)}")
             for(p in g.rivalProjects.filter{it.stage==3})label(b,"${Game.RIVAL} · ${p.name} · текущая цена ${money(p.price.toLong())} · розница ${g.retailLast(p.name,true)}")
+            for(f in g.automakerReports())for(p in f.models.filter{it.stage==3})label(b,"${f.name} · ${p.name} · ${money(p.price.toLong())} · розница ${g.automakerRetail(f.name,p.name)}")
         };label(b,"Оптовые поставки не входят в розничный отчёт.")
     }}
     private fun inbox(){form("Входящие предложения"){b->val g=game!!;if(g.inbox().isEmpty())label(b,"Нет новых предложений");for((id,c) in g.inbox()){val o=c.offer;label(b,"${c.proposer}: ${if(o.buyer==g.owner)"Поставка" else "Покупка"} ${o.product}\n${o.quantity} шт. × ${money((o.price).toLong())} / месяц, ${c.periods} мес.");button(b,"Принять"){change{g.answerIncoming(id,true)}};button(b,"Отклонить"){change{g.answerIncoming(id,false)}}}}}
@@ -368,7 +369,7 @@ class MainActivity : Activity() {
     }}
     private fun news() { if(edition==Edition.automotive){automotiveNews();return};form("Новости"){b->button(b,"История технологий"){technologyHistory()};button(b,"Модели конкурента"){rivalCatalog()};game!!.news.asReversed().take(100).forEach{label(b,it.text)}} }
     private fun technologyHistory(){if(edition==Edition.automotive){automotiveHistory();return};form("История технологий"){b->val g=game!!;if(g.historical)label(b,"Продажи в кампании не подтверждают мировое технологическое первенство. Старые сообщения сохранены как архив прототипа.");if(!g.verifiedHistory)label(b,"История до перехода на новый формат неполная. Первенство по отраслям не утверждается.");for(m in g.milestones.asReversed().filter{it.stage=="commercial"||it.company==g.owner})label(b,"%02d.%d — %s: %s / %s".format(m.month%12+1,g.startYear+m.month/12,m.company,if(m.stage=="research")"исследование" else "подтверждённая продажа",m.scope))}}
-    private fun rivalCatalog(){form("Модели конкурента"){b->val g=game!!;for(p in g.rivalProjects.filter{it.stage==3}){label(b,"${p.name}: цена ${money(p.price.toLong())}, продано ${p.sold}, остаток ${p.stock}");g.reviews.lastOrNull{it.product=="rival:${p.name}"}?.let{label(b,"Экономные: ${it.value}/100; энтузиасты: ${it.enthusiast}/100")}}}}
+    private fun rivalCatalog(){form("Автопроизводители"){b->val g=game!!;if(g.extendedCatalog&&!g.autonomousIndustry)button(b,"Включить независимых автопроизводителей"){g.enableAutonomousIndustry();save();refresh();rivalCatalog()};for(f in g.automakerReports()){heading(b,f.name+" · "+f.country.nameAt(g.month));label(b,f.strategy+" · "+money(f.cash)+" · "+f.capacity+" / мес. · исследования "+f.researched+"/"+f.researchCount);for(p in f.models){label(b,p.name+" · "+g.partLabel("Кузов",p.models[0])+" · "+(when(p.stage){0->"Разработка";2->"Анонс";else->"Выпуск"})+" · "+money(p.price.toLong())+" · продано "+p.sold+" · план "+p.plan);if(p.stage==3)b.addView(BodyPreview(this).apply{update(VehicleVisual.stock(p.models[0],p.models[1]))},LinearLayout.LayoutParams(-1,(120*resources.displayMetrics.density).toInt()))}};heading(b,Game.RIVAL);for(p in g.rivalProjects.filter{it.stage==3}){label(b,"${p.name}: цена ${money(p.price.toLong())}, продано ${p.sold}, остаток ${p.stock}");g.reviews.lastOrNull{it.product=="rival:${p.name}"}?.let{label(b,"Экономные: ${it.value}/100; энтузиасты: ${it.enthusiast}/100")}}}}
     @Deprecated("Legacy navigation for API 24+") override fun onBackPressed() { if(inOffice){safe{pauseMenu()}}else super.onBackPressed() }
 }
 
