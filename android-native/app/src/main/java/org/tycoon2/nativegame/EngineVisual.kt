@@ -18,7 +18,7 @@ class EngineVisual(val design:EngineDesign) {
         val angle=(degrees%360)*PI/180
         return List(design.layout.cylinders){i->
             val perBank=design.layout.cylinders/design.layout.banks;val bank=i/perBank;val index=i%perBank
-            val phase=angle+when(design.layout){EngineLayout.I4->if(i==1||i==2)PI else 0.0;EngineLayout.I3->i*2*PI/3;EngineLayout.I6->minOf(i,5-i)*2*PI/3;EngineLayout.V6->index*2*PI/3+bank*PI/3;EngineLayout.B4->index*PI}
+            val phase=angle+when(design.layout){EngineLayout.I4->if(i==1||i==2)PI else 0.0;EngineLayout.I3->i*2*PI/3;EngineLayout.I6->minOf(i,5-i)*2*PI/3;EngineLayout.V6->index*2*PI/3+bank*PI/3;EngineLayout.B4->index*PI;EngineLayout.V8->index*PI/2+bank*PI/2;EngineLayout.V10->index*2*PI/5+bank*PI/5;EngineLayout.V12->minOf(index,5-index)*2*PI/3+bank*PI/3}
             val x=radius*sin(phase);val y=radius*cos(phase)
             CylinderVisual(6+pitch*(index+.5),y+sqrt(rod*rod-x*x)-(rod-radius),x,y,design.valves,bank)
         }

@@ -28,7 +28,7 @@ data class VehicleEstimate(val mass:Int,val power:Int,val grip:Int,val ride:Int,
 }
 object VehicleEngineering {
     fun estimate(models:List<Int>,shape:BodyShape?,gear:RunningGear,extended:Boolean=false,custom:EngineDesign?=null):VehicleEstimate {
-        require(models.size==4 && models.take(2).all{it in 0..1} && models.drop(2).all{it in 0..(if(extended)3 else 1)})
+        require(models.size==4 && models[0] in 0..1 && (if(extended)models[1] in 0..2 && models[2] in 0..5 && models[3] in 0..4 && HistoricalCatalog.compatible(models) else models.drop(1).all{it in 0..1}))
         val engine=if(extended)HistoricalCatalog.get("Двигатель",models[2]) else null
         val transmission=if(extended)HistoricalCatalog.get("Трансмиссия",models[3]) else null
         val width=shape?.width?:if(models[1]==0)1690 else 1800

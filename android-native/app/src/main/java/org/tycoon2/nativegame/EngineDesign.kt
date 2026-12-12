@@ -16,11 +16,12 @@ enum class EngineTechnique(val title:String,val cost:Long,val months:Int,val ear
     SOHC("SOHC · один верхний распредвал",4500,4,0),
     DOHC("DOHC · два верхних распредвала",7000,5,0),
     VVT("VVT · изменение фаз газораспределения",10000,6,96),
-    BOOST_CONTROL("Регулирование давления наддува",6500,4,36);
+    BOOST_CONTROL("Регулирование давления наддува",6500,4,36),
+    V8("V8 · восемь цилиндров",11000,6,12), V10("V10 · десять цилиндров",15000,7,24), V12("V12 · двенадцать цилиндров",18000,8,24);
     val prerequisite get():EngineTechnique?=when(this){VVT->DOHC;BOOST_CONTROL->TURBO;else->null}
 }
 /** An immutable design of a compatible gasoline engine, in millimetres. */
-enum class EngineLayout(val cylinders:Int,val banks:Int=1,val bankAngle:Int=0,val technique:EngineTechnique?=null) { I4(4), I3(3,technique=EngineTechnique.INLINE3), I6(6,technique=EngineTechnique.INLINE6), V6(6,2,60,EngineTechnique.V6), B4(4,2,180,EngineTechnique.BOXER4) }
+enum class EngineLayout(val cylinders:Int,val banks:Int=1,val bankAngle:Int=0,val technique:EngineTechnique?=null) { I4(4), I3(3,technique=EngineTechnique.INLINE3), I6(6,technique=EngineTechnique.INLINE6), V6(6,2,60,EngineTechnique.V6), B4(4,2,180,EngineTechnique.BOXER4), V8(8,2,90,EngineTechnique.V8), V10(10,2,72,EngineTechnique.V10), V12(12,2,60,EngineTechnique.V12) }
 enum class CamLayout(val title:String,val technique:EngineTechnique?) { BASE("Базовый ГРМ",null), SOHC("SOHC",EngineTechnique.SOHC), DOHC("DOHC",EngineTechnique.DOHC) }
 data class DynoPoint(val rpm:Int,val torque:Double,val power:Double)
 data class EngineDesign(val bore:Int=75,val stroke:Int=74,val compression:Int=90,val rpm:Int=5500,val valves:Int=2,val injection:Boolean=false,val layout:EngineLayout=EngineLayout.I4,val turbo:Boolean=false,val cam:CamLayout=CamLayout.BASE,val vvt:Boolean=false,val boostKpa:Int=60) {

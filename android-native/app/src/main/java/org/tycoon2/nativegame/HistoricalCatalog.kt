@@ -9,15 +9,21 @@ object HistoricalCatalog {
         HistoricalFamily("1.3 л · бензин · I4 · 78 л.с.",0,1200,65,0,78,0),
         HistoricalFamily("2.0 л · бензин · I4 · 145 л.с.",18,1800,85,45,145,15),
         HistoricalFamily("1.8 л · бензин · турбо · 180 л.с.",36,2600,88,65,180,22),
-        HistoricalFamily("2.0 л · турбодизель · 110 л.с.",60,2300,76,80,110,-12))
+        HistoricalFamily("2.0 л · турбодизель · 110 л.с.",60,2300,76,80,110,-12),
+        HistoricalFamily("4.0 л · бензин · V8 · 240 л.с.",12,4200,85,155,240,45),
+        HistoricalFamily("5.0 л · бензин · Turbo · 400 л.с.",36,6500,88,210,400,65))
     private val transmissions=listOf(
         HistoricalFamily("4-ступ. МКПП",0,500,65),
         HistoricalFamily("5-ступ. МКПП",24,800,85,10,0,-4,3),
         HistoricalFamily("4-ступ. АКПП",48,1250,80,30,0,8,-3),
-        HistoricalFamily("6-ступ. МКПП",120,1500,90,15,0,-7,5))
+        HistoricalFamily("6-ступ. МКПП",120,1500,90,15,0,-7,5),
+        HistoricalFamily("Усиленная 4-ступ. МКПП",12,1800,82,45,0,8,2))
+    private val platforms=listOf(HistoricalFamily("Standard",0,600,65),HistoricalFamily("Pro",12,900,85),HistoricalFamily("Усиленная продольная платформа",12,1600,85))
+    fun compatible(m:List<Int>):Boolean = m.size==4 && (m[1]!=2 || m[0]==0) && (if(m[2]>=4)m[1]==2 && m[3]==4 else m[3]!=4 || m[1]==2)
     fun families(role:String):List<HistoricalFamily> = when(role) {
         "Двигатель" -> engines.toList()
         "Трансмиссия" -> transmissions.toList()
+        "Платформа" -> platforms.toList()
         else -> emptyList()
     }
     fun get(role:String,id:Int):HistoricalFamily? = families(role).getOrNull(id)

@@ -12,7 +12,7 @@ data class BodyShape(val base:Int,val length:Int,val width:Int,val height:Int,va
     val extraCost get()=200+(mass-220)*4+wings*80+roof*60
     val developmentCost get()=12000L+extraCost*10L
     val qualityDelta get()=(doors-2)*2+roof*2-wings
-    fun fits(platform:Int)=wheelbase in (if(platform==0)2350..2600 else 2500..2800) && width <= if(platform==0)1750 else 1900
+    fun fits(platform:Int)=when(platform){0->wheelbase in 2350..2600 && width<=1750;1->wheelbase in 2500..2800 && width<=1900;2->base==0 && wheelbase in 2650..2800 && width in 1750..1900;else->false}
     fun encode()=listOf(base,length,width,height,wheelbase,wings,doors,roof).joinToString(",")
     companion object {
         fun decode(s:String):BodyShape {val a=s.split(',').map{it.toInt()};require(a.size==8);return BodyShape(a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7])}
