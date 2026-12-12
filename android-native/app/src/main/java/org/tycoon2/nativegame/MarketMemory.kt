@@ -21,13 +21,13 @@ class MarketMemory(val completeHistory:Boolean=true) {
     fun retailCount(id:String)=retail[id]?:0L
     fun first(scope:String,stage:String)=if(completeHistory)facts.firstOrNull{it.scope==scope&&it.stage==stage}else null
     fun weight(id:String):Int=ratings.lastOrNull{it.product==id}?.let{80+(it.value+it.enthusiast)/5}?:100
-    fun evaluate(month:Int,id:String,price:Int,quality:Int,benchmark:Int,reference:Int):Reception? {
+    fun evaluate(month:Int,id:String,price:Int,quality:Int,benchmark:Int,reference:Int,scores:Pair<Int,Int>?=null):Reception? {
         if(retailCount(id)==0L)return null
         val old=ratings.lastOrNull{it.product==id}
         if(old!=null && (month-old.month<3 || listOf(old.price,old.quality,old.benchmark,old.reference)==listOf(price,quality,benchmark,reference)))return null
         val affordability=(100L*reference/price).coerceIn(0,100).toInt()
         val relative=(100*quality/benchmark.coerceAtLeast(1)).coerceIn(0,100)
-        val r=Reception(month,id,price,quality,benchmark,reference,(5*affordability+3*quality+2*relative)/10,(2*affordability+2*quality+6*relative)/10)
+        val r=Reception(month,id,price,quality,benchmark,reference,scores?.first?:(5*affordability+3*quality+2*relative)/10,scores?.second?:(2*affordability+2*quality+6*relative)/10)
         ratings+=r;return r
     }
     fun encode():String {

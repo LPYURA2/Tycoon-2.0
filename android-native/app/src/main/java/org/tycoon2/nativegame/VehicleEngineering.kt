@@ -1,0 +1,44 @@
+package org.tycoon2.nativegame
+
+/** Simplified game estimates, not validated vehicle dynamics. */
+data class RunningGear(val tyre:Int=0,val suspension:Int=0,val gearing:Int=1) {
+    init { require(tyre in 0..2 && suspension in 0..2 && gearing in 0..2) }
+    val extraCost get()=tyre*90+suspension*80+gearing*25
+    fun encode()=listOf(tyre,suspension,gearing).joinToString(",")
+    companion object { fun decode(s:String):RunningGear {val a=s.split(',').map{it.toInt()};require(a.size==3);return RunningGear(a[0],a[1],a[2])} }
+}
+data class VehicleEstimate(val mass:Int,val power:Int,val grip:Int,val ride:Int,val braking:Int,val consumption:Int,val performance:Int,val practical:Int) {
+    fun segment(price:Int,reference:Int):String=when {
+        performance>=72 && grip>=75 -> "Спортивный"
+        ride>=78 && price.toLong()*100>=reference.toLong()*120 -> "Премиальный"
+        price<=reference && practical>=55 -> "Доступный"
+        else -> "Семейный"
+    }
+    fun scores(price:Int,reference:Int):Pair<Int,Int>{
+        require(price>0 && reference>0)
+        val affordable=(100L*reference/price).coerceIn(0,100).toInt()
+        val value=(affordable*4+practical*3+ride*2+braking)/10
+        val enthusiast=when(segment(price,reference)){
+            "Спортивный" -> (performance*4+grip*3+braking*3)/10
+            "Премиальный" -> (ride*5+performance*2+braking*3)/10
+            else -> (practical*4+ride*3+braking*3)/10
+        }
+        return value to enthusiast
+    }
+}
+object VehicleEngineering {
+    fun estimate(models:List<Int>,shape:BodyShape?,gear:RunningGear):VehicleEstimate {
+        require(models.size==4 && models.all{it in 0..1})
+        val width=shape?.width?:if(models[1]==0)1690 else 1800
+        require(gear.tyre<2 || width>=1750 || (shape?.wings?:0)>=2){"Широкие шины не помещаются в арках"}
+        val mass=700+(shape?.mass?:if(models[0]==0)280 else 250)+models[1]*80+models[2]*45+gear.tyre*12+gear.suspension*8
+        val power=if(models[2]==0)78 else 145
+        val grip=(58+gear.tyre*12+gear.suspension*6-mass/150).coerceIn(0,100)
+        val ride=(82-gear.tyre*7-gear.suspension*9+models[1]*8).coerceIn(0,100)
+        val braking=(grip+12-mass/120).coerceIn(0,100)
+        val consumption=55+mass/100+models[2]*15+gear.tyre*5+(2-gear.gearing)*4+(shape?.dragIndex?:44)/4
+        val performance=(power*650/mass+grip/4+(2-gear.gearing)*5).coerceIn(0,100)
+        val practical=(100-consumption/3+(shape?.doors?:4)*2).coerceIn(0,100)
+        return VehicleEstimate(mass,power,grip,ride,braking,consumption,performance,practical)
+    }
+}

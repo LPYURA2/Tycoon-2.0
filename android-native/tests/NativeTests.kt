@@ -28,4 +28,5 @@ fun main() {
     progressionTests()
     bodyTests()
     componentTests()
+    engineeringTests()
 }
