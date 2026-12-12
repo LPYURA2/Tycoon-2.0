@@ -69,3 +69,5 @@ Core 0.24 — I3/I4/I6, турбонаддув, графики мощности 
 Core 0.25 — компактные V6/B4, SOHC/DOHC/VVT, регулирование наддува, v18. См. docs/ENGINE-VALVES-0.25.md.
 
 Core 0.26 — V8/V10/V12, усиленная платформа и трансмиссия, расширенные семейства, v19. См. docs/ENGINE-HEAVY-0.26.md.
+
+Core 0.27 — турбодизель, ТНВД/Common Rail, Ванкель R2, v20. См. docs/ENGINE-ALTERNATIVE-0.27.md.
