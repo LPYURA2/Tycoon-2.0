@@ -45,4 +45,5 @@ fun main() {
     transmissionTests()
     bodyCatalogTests()
     exteriorTests()
+    industrialTests()
 }
