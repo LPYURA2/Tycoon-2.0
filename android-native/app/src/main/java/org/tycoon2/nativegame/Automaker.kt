@@ -8,6 +8,8 @@ internal data class AutomakerSpec(val id:Int,val name:String,val country:Country
         AutomakerSpec(1,"Cobalt Automotive",Country.DE,"Комфорт и качество","Cobalt",listOf(0,3),450000,30,1250))}
 }
 internal class AutomakerState(val spec:AutomakerSpec,val name:String){
+    var exportCountry:Country?=null
+    var exportDue=-1
     val knowledge=linkedMapOf<Pair<String,Int>,Int>()
     val models=mutableListOf<Product>()
 }
