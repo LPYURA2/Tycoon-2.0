@@ -36,4 +36,5 @@ fun main() {
     designViewportTests()
     learningTests()
     historicalCatalogTests()
+    engineDesignTests()
 }

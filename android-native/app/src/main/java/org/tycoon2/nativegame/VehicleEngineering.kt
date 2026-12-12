@@ -27,18 +27,18 @@ data class VehicleEstimate(val mass:Int,val power:Int,val grip:Int,val ride:Int,
     }
 }
 object VehicleEngineering {
-    fun estimate(models:List<Int>,shape:BodyShape?,gear:RunningGear,extended:Boolean=false):VehicleEstimate {
+    fun estimate(models:List<Int>,shape:BodyShape?,gear:RunningGear,extended:Boolean=false,custom:EngineDesign?=null):VehicleEstimate {
         require(models.size==4 && models.take(2).all{it in 0..1} && models.drop(2).all{it in 0..(if(extended)3 else 1)})
         val engine=if(extended)HistoricalCatalog.get("Двигатель",models[2]) else null
         val transmission=if(extended)HistoricalCatalog.get("Трансмиссия",models[3]) else null
         val width=shape?.width?:if(models[1]==0)1690 else 1800
         require(gear.tyre<2 || width>=1750 || (shape?.wings?:0)>=2){"Широкие шины не помещаются в арках"}
-        val mass=700+(shape?.mass?:if(models[0]==0)280 else 250)+models[1]*80+(engine?.massDelta?:models[2]*45)+(transmission?.massDelta?:0)+gear.tyre*12+gear.suspension*8
-        val power=engine?.power?:if(models[2]==0)78 else 145
+        val mass=700+(shape?.mass?:if(models[0]==0)280 else 250)+models[1]*80+(custom?.massDelta?:engine?.massDelta?:models[2]*45)+(transmission?.massDelta?:0)+gear.tyre*12+gear.suspension*8
+        val power=custom?.power?:engine?.power?:if(models[2]==0)78 else 145
         val grip=(58+gear.tyre*12+gear.suspension*6-mass/150).coerceIn(0,100)
         val ride=(82-gear.tyre*7-gear.suspension*9+models[1]*8).coerceIn(0,100)
         val braking=(grip+12-mass/120).coerceIn(0,100)
-        val consumption=55+mass/100+(engine?.consumptionDelta?:models[2]*15)+(transmission?.consumptionDelta?:0)+gear.tyre*5+(2-gear.gearing)*4+(shape?.dragIndex?:44)/4
+        val consumption=55+mass/100+(custom?.consumptionDelta?:engine?.consumptionDelta?:models[2]*15)+(transmission?.consumptionDelta?:0)+gear.tyre*5+(2-gear.gearing)*4+(shape?.dragIndex?:44)/4
         val performance=(power*650/mass+grip/4+(2-gear.gearing)*5+(transmission?.performanceDelta?:0)).coerceIn(0,100)
         val practical=(100-consumption/3+(shape?.doors?:4)*2).coerceIn(0,100)
         return VehicleEstimate(mass,power,grip,ride,braking,consumption,performance,practical)

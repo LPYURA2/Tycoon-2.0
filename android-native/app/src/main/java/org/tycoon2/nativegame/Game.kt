@@ -13,6 +13,25 @@ data class News(val month: Int, val text: String, val important: Boolean = false
 class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val progressive:Boolean=startYear==1980, val home:Country=Country.LOCAL, val starterChoice:Boolean=false, val extendedCatalog:Boolean=false) {
     val historical get()=edition==Edition.automotive && startYear==1980
     private val studies=linkedMapOf<Pair<String,Int>,Int>()
+    private val techniques=linkedMapOf<EngineTechnique,Int>()
+    fun techniqueDue(t:EngineTechnique)=techniques[t]
+    fun techniqueReady(t:EngineTechnique)=techniques[t]?.let{it<=month}==true
+    fun techniqueAvailable(t:EngineTechnique)=extendedCatalog && month>=t.earliest && canDevelop("Двигатель",0)
+    fun studyTechnique(t:EngineTechnique){
+        require(techniqueAvailable(t)&&t !in techniques&&cash>=t.cost){"Технология недоступна или недостаточно средств"}
+        val due=Math.addExact(month,t.months);commerce.debit(owner,t.cost);techniques[t]=due
+    }
+    private fun engineAllowed(model:Int,d:EngineDesign,at:Int=month):Boolean {
+        fun ready(t:EngineTechnique)=techniques[t]?.let{it<=at}==true
+        val knowledge=studyDue("Двигатель",model)?.let{it<=at}==true
+        return extendedCatalog && model in 0..1 && knowledge && (if(model==0)d.displacement in 1000..1600 else d.displacement in 1601..2300) &&
+            (d.valves==2||ready(EngineTechnique.MULTIVALVE)) && (d.rpm<=6000&&d.compression<=100||ready(EngineTechnique.PRECISION)) && (!d.injection||ready(EngineTechnique.INJECTION))
+    }
+    fun validateEngine(model:Int,d:EngineDesign){require(engineAllowed(model,d)){"Объём не соответствует семейству или не освоена технология"}}
+    fun developEngine(name:String,model:Int,d:EngineDesign,price:Int,plan:Int){
+        validateEngine(model,d);require(name.isNotBlank()&&name.length<=40&&name !in lines&&price in 1..1000000&&plan in 0..ComponentLine.CAPACITY&&cash>=d.investment)
+        val due=Math.addExact(month,d.months);commerce.debit(owner,d.investment);lines[name]=ComponentLine(name,"Двигатель",model,due,d.unitCost,price,plan,engine=d)
+    }
     fun studyDue(role:String,model:Int):Int?=studies[role to model]
     fun canDevelop(role:String,model:Int):Boolean=if(starterChoice)studyDue(role,model)?.let{it<=month}==true else researched
     fun canDevelopAny(role:String?=null)=roles("Автомобиль").filter{role==null||it==role}.any{r->availableModels(r).any{canDevelop(r,it)}}
@@ -51,7 +70,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
         commerce.debit(owner,shape.developmentCost);bodies[name]=BodyProject(name,shape,month+3)
     }
     fun designCost(kind:String,models:List<Int>,body:String?=null,selected:Map<String,String> = emptyMap(),gear:RunningGear?=null):Int {
-        if(gear!=null){require(historical && kind=="Автомобиль");estimateVehicle(models,body,gear)}
+        if(gear!=null){require(historical && kind=="Автомобиль");estimateVehicle(models,body,gear,selected)}
         validateComponents(kind,models,selected)
         require(body==null || "Кузов" !in selected){"Модификация покупного кузова не применяется к собственной основе"}
         val base=cost(kind,models)+roles(kind).zip(models).sumOf{(r,m)->selected[r]?.let{lines.getValue(it).unitCost-partCost(r,m)}?:0}+(gear?.extraCost?:0);if(body==null)return base
@@ -59,7 +78,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
         return base+b.shape.extraCost
     }
     private fun productCost(p:Product,company:String)=if(company==owner)designCost(p.kind,p.models,bodyAssignments[p.name],componentSelection(p.name),runningGear[p.name]) else cost(p.kind,p.models)
-    private fun productQuality(p:Product,company:String)=(parts(p.kind,p.models).sumOf{it.quality}/p.models.size+(if(company==owner)bodyFor(p.name)?.shape?.qualityDelta?:0 else 0)).coerceIn(1,100)
+    private fun productQuality(p:Product,company:String)=((parts(p.kind,p.models).sumOf{it.quality}+(if(company==owner)componentSelection(p.name)["Двигатель"]?.let{lines.getValue(it).engine?.let{d->d.reliability-parts(p.kind,p.models).first{it.role=="Двигатель"}.quality}}?:0 else 0))/p.models.size+(if(company==owner)bodyFor(p.name)?.shape?.qualityDelta?:0 else 0)).coerceIn(1,100)
     private val lines=linkedMapOf<String,ComponentLine>()
     private val componentAssignments=linkedMapOf<String,Map<String,String>>()
     val componentLines get()=lines.values.toList()
@@ -86,8 +105,11 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     }
     private val runningGear=linkedMapOf<String,RunningGear>()
     fun gearFor(name:String)=runningGear[name]
-    fun estimateVehicle(models:List<Int>,body:String?,gear:RunningGear)=VehicleEngineering.estimate(models,body?.let{bodies.getValue(it).shape},gear,extendedCatalog)
-    fun vehicleEstimate(name:String):VehicleEstimate?=runningGear[name]?.let{gear->val p=products.first{it.name==name};estimateVehicle(p.models,bodyAssignments[name],gear)}
+    fun estimateVehicle(models:List<Int>,body:String?,gear:RunningGear,selected:Map<String,String> = emptyMap()):VehicleEstimate {
+        validateComponents("Автомобиль",models,selected)
+        return VehicleEngineering.estimate(models,body?.let{bodies.getValue(it).shape},gear,extendedCatalog,selected["Двигатель"]?.let{lines.getValue(it).engine})
+    }
+    fun vehicleEstimate(name:String):VehicleEstimate?=runningGear[name]?.let{gear->val p=products.first{it.name==name};estimateVehicle(p.models,bodyAssignments[name],gear,componentSelection(name))}
     // Initial domestic dealer channel. Distinct factory and dealership inventory.
     private val facilities=linkedMapOf<String,Facility>()
     val facilityProjects get()=facilities.values.toList()
@@ -308,6 +330,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
         if(historical && home!=Country.LOCAL){if(month==129)history+=News(month,"ФРГ: переход к объединённой Германии. Имущество сохранено.");if(month==144)history+=News(month,"После распада СССР: российский рынок меняет условия, открыт отдельный рынок Украины.")}
         if(historical && progressive)for(r in roles("Автомобиль"))for(m in modelIds(r))if(availableFrom(r,m)==month)history+=News(month,"$SUPPLIER: новая позиция в каталоге — $r, ${partLabel(r,m)}")
         for(b in bodies.values)if(b.due==month)history+=News(month,"$owner: кузов ${b.name} готов к использованию")
+        for((tech,due) in techniques)if(due==month)history+=News(month,"$owner: освоено — ${tech.title}")
         for((key,due) in studies)if(due==month)history+=News(month,"$owner: освоено производство — ${key.first}, ${parts("Автомобиль",roles("Автомобиль").map{if(it==key.first)key.second else 0}).first{it.role==key.first}.model}")
         if(researchDue==month) { history += News(month,"$owner: исследование завершено");memory.research(month,owner) }
         products.filter { it.stage==0 && it.due<=month }.forEach { it.stage=1 }
@@ -344,7 +367,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     }
     fun encode(): String {
         val p=Properties(); fun put(k:String,v:Any) { p.setProperty(k,v.toString()) }
-        put("version",if(extendedCatalog)15 else 14);put("starterChoice",starterChoice);put("studies",studies.size);studies.entries.forEachIndexed{i,e->put("study.$i.role",e.key.first);put("study.$i.model",e.key.second);put("study.$i.due",e.value)};put("home",home.name);put("countrySales",countrySales.size);countrySales.entries.forEachIndexed{i,e->put("cs.$i.country",e.key.name);put("cs.$i.units",e.value)};put("facilities",facilities.size);facilities.values.forEachIndexed{i,f->val k="facility.$i.";put(k+"name",f.name);put(k+"kind",f.kind.name);put(k+"due",f.due);put(k+"country",f.country.name)};put("lastAssembly",lastAssemblyOutput?:-1);put("lastRetail",lastRetail.size);lastRetail.entries.forEachIndexed{i,e->put("retail.$i.id",e.key);put("retail.$i.units",e.value)};put("dealerTarget",dealerPlan);put("lines",lines.size);lines.values.forEachIndexed{i,l->val k="l.$i.";put(k+"name",l.name);put(k+"role",l.role);put(k+"model",l.model);put(k+"due",l.due);put(k+"cost",l.unitCost);put(k+"price",l.price);put(k+"plan",l.plan);put(k+"sold",l.sold)};put("bodies",bodies.size);bodies.values.forEachIndexed{i,b->put("b.$i.name",b.name);put("b.$i.shape",b.shape.encode());put("b.$i.due",b.due)};put("progressive",progressive);put("startYear",startYear);put("rights",bodyRights.joinToString(","));put("salesHistory",monthlySales.joinToString(","));put("memory",memory.encode());put("rivalResearch",rivalResearchDue);put("commerce",commerce.encode());put("edition",edition.name);put("owner",owner);put("month",month);put("cash",cash);put("research",researchDue);put("first",first?:"");put("rival",rivalSold)
+        put("version",if(extendedCatalog)16 else 14);if(extendedCatalog){put("techniques",techniques.size);techniques.entries.forEachIndexed{i,e->put("tech.$i.id",e.key.name);put("tech.$i.due",e.value)}};put("starterChoice",starterChoice);put("studies",studies.size);studies.entries.forEachIndexed{i,e->put("study.$i.role",e.key.first);put("study.$i.model",e.key.second);put("study.$i.due",e.value)};put("home",home.name);put("countrySales",countrySales.size);countrySales.entries.forEachIndexed{i,e->put("cs.$i.country",e.key.name);put("cs.$i.units",e.value)};put("facilities",facilities.size);facilities.values.forEachIndexed{i,f->val k="facility.$i.";put(k+"name",f.name);put(k+"kind",f.kind.name);put(k+"due",f.due);put(k+"country",f.country.name)};put("lastAssembly",lastAssemblyOutput?:-1);put("lastRetail",lastRetail.size);lastRetail.entries.forEachIndexed{i,e->put("retail.$i.id",e.key);put("retail.$i.units",e.value)};put("dealerTarget",dealerPlan);put("lines",lines.size);lines.values.forEachIndexed{i,l->val k="l.$i.";put(k+"name",l.name);put(k+"role",l.role);put(k+"model",l.model);put(k+"due",l.due);put(k+"cost",l.unitCost);put(k+"price",l.price);put(k+"plan",l.plan);put(k+"sold",l.sold);if(extendedCatalog)put(k+"engine",l.engine?.encode()?:"")};put("bodies",bodies.size);bodies.values.forEachIndexed{i,b->put("b.$i.name",b.name);put("b.$i.shape",b.shape.encode());put("b.$i.due",b.due)};put("progressive",progressive);put("startYear",startYear);put("rights",bodyRights.joinToString(","));put("salesHistory",monthlySales.joinToString(","));put("memory",memory.encode());put("rivalResearch",rivalResearchDue);put("commerce",commerce.encode());put("edition",edition.name);put("owner",owner);put("month",month);put("cash",cash);put("research",researchDue);put("first",first?:"");put("rival",rivalSold)
         put("products",products.size); products.forEachIndexed { i,x -> val k="p.$i."; put(k+"name",x.name);put(k+"kind",x.kind);put(k+"models",x.models.joinToString(","));put(k+"price",x.price);put(k+"plan",x.plan);put(k+"due",x.due);put(k+"stage",x.stage);put(k+"stock",x.stock);put(k+"sold",x.sold);put(k+"last",x.lastSold);put(k+"body",bodyAssignments[x.name]?:"");put(k+"gear",runningGear[x.name]?.encode()?:"");roles(x.kind).forEach{r->put(k+"component.$r",componentSelection(x.name)[r]?:"")} }
         put("rivalProducts",rivalProducts.size); rivalProducts.forEachIndexed { i,x -> val k="r.$i."; put(k+"name",x.name);put(k+"kind",x.kind);put(k+"models",x.models.joinToString(","));put(k+"price",x.price);put(k+"plan",x.plan);put(k+"due",x.due);put(k+"stage",x.stage);put(k+"stock",x.stock);put(k+"sold",x.sold);put(k+"last",x.lastSold) }
         put("news",history.size);history.forEachIndexed { i,n -> put("n.$i.month",n.month);put("n.$i.text",n.text);put("n.$i.important",n.important) }
@@ -357,7 +380,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
             val p=Properties().apply { load(StringReader(text)) }
             fun get(k:String)=requireNotNull(p.getProperty(k))
             fun num(k:String)=get(k).toInt()
-            require(num("version") in 1..15 && get("edition")==edition.name)
+            require(num("version") in 1..16 && get("edition")==edition.name)
             val g=Game(edition,get("owner"),if(num("version")>=5)num("startYear") else 2000,if(num("version")>=6)get("progressive").toBooleanStrict() else false,if(num("version")>=13)Country.valueOf(get("home")) else Country.LOCAL,if(num("version")>=14)get("starterChoice").toBooleanStrict() else false,num("version")>=15);g.month=num("month");g.commerce=g.opening(get("cash").toLong());g.researchDue=num("research");g.first=get("first").ifEmpty { null };g.rivalSold=get("rival").toLong()
             require(g.month>=0 && g.cash>=0 && g.researchDue>=-1 && g.rivalSold>=0)
             repeat(num("products").also { require(it>=0) }) { i -> val k="p.$i."; val x=Product(get(k+"name"),get(k+"kind"),get(k+"models").split(',').map { it.toInt() },num(k+"price"),num(k+"plan"),num(k+"due"),num(k+"stage"),num(k+"stock"),get(k+"sold").toLong(),num(k+"last"));g.parts(x.kind,x.models);require(!g.extendedCatalog || g.roles(x.kind).zip(x.models).all{(r,m)->m in g.availableModels(r)});require(x.stage in 0..3 && x.price in 1..1000000 && x.plan in 0..10000 && x.stock>=0 && x.sold>=0 && x.lastSold>=0 && g.products.none { it.name==x.name });g.products+=x }
@@ -371,12 +394,13 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
             g.memory=if(num("version")>=4)MarketMemory.decode(get("memory"))else MarketMemory(false)
             if(num("version")>=5){g.bodyRights.addAll(get("rights").split(',').filter{it.isNotEmpty()}.map{it.toInt().also{v->require(g.historical&&v in 0..1)}});g.monthlySales.addAll(get("salesHistory").split(',').filter{it.isNotEmpty()}.map{it.toInt().also{v->require(v>=0)}});require(g.monthlySales.size<=12);if(g.historical && num("version")<8)require(g.products.all{it.models.first() in g.bodyRights})}
             if(num("version")>=14){repeat(num("studies").also{require(it>=0)}){i->val role=get("study.$i.role");val model=num("study.$i.model");val due=num("study.$i.due");val key=role to model;require(g.starterChoice && model in g.availableModels(role) && key !in g.studies && due>=g.availableFrom(role,model)+g.studyMonths(model) && due.toLong()<=g.month.toLong()+g.studyMonths(model) && (role!="Кузов" || model in g.bodyRights));g.studies[key]=due};require(!g.starterChoice || g.researchDue==-1);for((key,due) in g.studies)if(key.second>0 && key.first!="Кузов")require((g.studies[key.first to 0]?:Int.MAX_VALUE)<=due-g.studyMonths(key.second))}
+            if(num("version")>=16){repeat(num("techniques").also{require(it in 0..EngineTechnique.entries.size)}){i->val t=EngineTechnique.valueOf(get("tech.$i.id"));val due=num("tech.$i.due");val start=due.toLong()-t.months;require(t !in g.techniques && start>=t.earliest && start<=g.month && (g.studyDue("Двигатель",0)?.toLong()?:Long.MAX_VALUE)<=start);g.techniques[t]=due}}
             if(num("version")>=7){
                 repeat(num("bodies").also{require(it>=0)}){i->val k="b.$i.";val b=BodyProject(get(k+"name"),BodyShape.decode(get(k+"shape")),num(k+"due"));require(g.historical && b.name.isNotBlank() && b.name.length<=40 && b.shape.base in g.bodyRights && (!g.starterChoice || g.canDevelop("Кузов",b.shape.base)) && b.due>=3 && b.name !in g.bodies);g.bodies[b.name]=b}
                 g.products.forEachIndexed{i,x->val b=get("p.$i.body");if(b.isNotEmpty()){g.designCost(x.kind,x.models,b);g.bodyAssignments[x.name]=b}}
             }
             if(num("version")>=8){
-                repeat(num("lines").also{require(it>=0)}){i->val k="l.$i.";val l=ComponentLine(get(k+"name"),get(k+"role"),num(k+"model"),num(k+"due"),num(k+"cost"),num(k+"price"),num(k+"plan"),get(k+"sold").toLong());require(g.historical && l.name.isNotBlank() && l.name.length<=40 && l.name !in g.lines && l.model in g.availableModels(l.role) && (!g.starterChoice || g.canDevelop(l.role,l.model)) && l.due>=4 && l.unitCost==g.partCost(l.role,l.model)*3/4 && l.price in 1..1000000 && l.plan in 0..ComponentLine.CAPACITY && l.sold>=0);if(l.due<=g.month)require(g.commerce.listingPrices()[l.id]==l.price);g.lines[l.name]=l}
+                repeat(num("lines").also{require(it>=0)}){i->val k="l.$i.";val l=ComponentLine(get(k+"name"),get(k+"role"),num(k+"model"),num(k+"due"),num(k+"cost"),num(k+"price"),num(k+"plan"),get(k+"sold").toLong(),if(num("version")>=16)get(k+"engine").takeIf{it.isNotEmpty()}?.let{EngineDesign.decode(it)}else null);require(g.historical && l.name.isNotBlank() && l.name.length<=40 && l.name !in g.lines && l.model in g.availableModels(l.role) && (!g.starterChoice || g.canDevelop(l.role,l.model)) && l.due>=4 && (if(l.engine==null)l.unitCost==g.partCost(l.role,l.model)*3/4 else l.role=="Двигатель" && l.due>=l.engine.months && l.due.toLong()<=g.month.toLong()+l.engine.months && g.engineAllowed(l.model,l.engine,l.due-l.engine.months) && l.unitCost==l.engine.unitCost) && l.price in 1..1000000 && l.plan in 0..ComponentLine.CAPACITY && l.sold>=0);if(l.due<=g.month)require(g.commerce.listingPrices()[l.id]==l.price);g.lines[l.name]=l}
                 g.products.forEachIndexed{i,x->val selected=g.roles(x.kind).mapNotNull{r->get("p.$i.component.$r").takeIf{it.isNotEmpty()}?.let{r to it}}.toMap();g.designCost(x.kind,x.models,g.bodyAssignments[x.name],selected);if(g.historical)require(x.models.first() in g.bodyRights || "Кузов" in selected);if(selected.isNotEmpty())g.componentAssignments[x.name]=selected}
             }
             if(num("version")>=9)g.products.forEachIndexed{i,x->val s=get("p.$i.gear");if(s.isNotEmpty()){val gear=RunningGear.decode(s);g.designCost(x.kind,x.models,g.bodyAssignments[x.name],g.componentSelection(x.name),gear);g.runningGear[x.name]=gear}}
