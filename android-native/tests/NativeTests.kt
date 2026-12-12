@@ -39,4 +39,5 @@ fun main() {
     engineDesignTests()
     engineVisualTests()
     engineExpansionTests()
+    engineValveTests()
 }
