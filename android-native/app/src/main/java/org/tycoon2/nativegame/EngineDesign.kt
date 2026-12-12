@@ -5,9 +5,9 @@ import kotlin.math.roundToInt
 
 /** Separate mastery of existing engineering techniques; not invention dates. */
 enum class EngineTechnique(val title:String,val cost:Long,val months:Int,val earliest:Int) {
-    MULTIVALVE("Четыре клапана на цилиндр",4500,4,0),
-    PRECISION("Высокооборотная механика",6500,5,0),
-    INJECTION("Электронное управление впрыском",8000,6,24)
+    MULTIVALVE("ГРМ · 4 клапана на цилиндр (16V)",4500,4,0),
+    PRECISION("Высокооборотная ЦПГ",6500,5,0),
+    INJECTION("Электронный впрыск топлива (EFI)",8000,6,24)
 }
 /** An immutable design of a compatible I4 gasoline engine, in millimetres. */
 data class EngineDesign(val bore:Int=75,val stroke:Int=74,val compression:Int=90,val rpm:Int=5500,val valves:Int=2,val injection:Boolean=false) {

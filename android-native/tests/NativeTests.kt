@@ -37,4 +37,5 @@ fun main() {
     learningTests()
     historicalCatalogTests()
     engineDesignTests()
+    engineVisualTests()
 }
