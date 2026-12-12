@@ -34,3 +34,5 @@ Core 0.13 — конкурентный рынок, 110/110 Kotlin, 100/100 Pytho
 Core 0.14 — сеть предприятий и иконка Figma, 118/118 Kotlin, 100/100 Python. См. docs/FACILITIES-0.14.md. Актуальный локальный тест: `kotlinc $(find android-native/app/src/main/java -name '*.kt' ! -name MainActivity.kt) android-native/tests/*.kt -include-runtime -d native-tests.jar && java -jar native-tests.jar`.
 
 Core 0.15 — география и международный сбыт, 125/125 Kotlin, 100/100 Python. См. docs/GEOGRAPHY-0.15.md.
+
+Core 0.16 — исправление интерфейса после проверки владельцем на планшете; 130/130 Kotlin, 100/100 Python. См. docs/UI-0.16.md.

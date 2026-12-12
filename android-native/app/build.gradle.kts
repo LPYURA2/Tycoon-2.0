@@ -5,7 +5,7 @@ plugins {
 android {
     namespace = "org.tycoon2.nativegame"
     compileSdk = 35
-    defaultConfig { minSdk = 24; targetSdk = 35; versionCode = 24; versionName = "0.15-native" }
+    defaultConfig { minSdk = 24; targetSdk = 35; versionCode = 25; versionName = "0.16-native" }
     buildFeatures { buildConfig = true }
     flavorDimensions += "edition"
     productFlavors {

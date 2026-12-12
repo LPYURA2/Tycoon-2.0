@@ -44,11 +44,44 @@ class MainActivity : Activity() {
     private fun applyScreenSetting(){if(prefs.getBoolean("keep_screen",false))window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)}
     private fun safe(block:()->Unit) { try { block() } catch(e:Exception) { Toast.makeText(this,e.message ?: "Ошибка операции",Toast.LENGTH_LONG).show() } }
     private fun click(id:Int, action:()->Unit) { findViewById<View>(id).setOnClickListener { safe(action) } }
-    private fun menu() { inOffice=false;pendingNews.clear();clock.rebase(SystemClock.elapsedRealtime());setContentView(R.layout.menu)
+    private fun menu() { inOffice=false;pendingNews.clear();clock.rebase(SystemClock.elapsedRealtime());if(edition==Edition.automotive)automotiveMenu() else setContentView(R.layout.menu)
         click(R.id.new_game) { if(edition==Edition.automotive)countryStart() else form("Новая игра (заменит сохранение)") { box -> val n=input(box,"Название компании"); button(box,"Создать") { val next=Game(edition,n.text.toString().trim(),if(edition==Edition.automotive)1980 else 2000);game=next;clock.restore(0);pendingNews.clear();save();close();office() } } }
         findViewById<Button>(R.id.continue_game).isEnabled=prefs.contains("world")
         click(R.id.continue_game) { game=Game.decode(edition,prefs.getString("world",null)!!);clock.restore(prefs.getLong("clock_elapsed",0).coerceIn(0,clock.monthMillis-1));office() }
         click(R.id.settings) { form("Настройки") { box -> box.addView(CheckBox(this).apply { text="Не выключать экран";isChecked=prefs.getBoolean("keep_screen",false);setOnCheckedChangeListener{_,value->prefs.edit().putBoolean("keep_screen",value).apply();applyScreenSetting()} }) } }
+    }
+    private fun designText(text:String="",id:Int=View.NO_ID,muted:Boolean=false,bold:Boolean=false):TextView=TextView(this).apply{
+        this.id=id;this.text=text;setTextColor(getColor(if(muted)R.color.game_muted else R.color.game_ink));gravity=android.view.Gravity.CENTER_VERTICAL;includeFontPadding=false
+        if(bold)setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
+    }
+    private fun flatButton(title:String,id:Int=View.NO_ID,primary:Boolean=false):Button=Button(this).apply{
+        this.id=id;text=title;isAllCaps=false;includeFontPadding=false;setPadding(0,0,0,0);minWidth=0;minHeight=0;minimumWidth=0;minimumHeight=0;elevation=0f;stateListAnimator=null;backgroundTintList=null;setTextColor(getColor(if(primary)android.R.color.white else R.color.game_ink));setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));maxLines=1
+        val shape=android.graphics.drawable.GradientDrawable().apply{setColor(getColor(if(primary)R.color.game_blue else R.color.game_surface));cornerRadius=4*resources.displayMetrics.density}
+        background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22344750),shape,null)
+    }
+    private fun automotiveMenu(){val stage=DesignStage(this);stage.setBackgroundColor(getColor(R.color.game_bg));setContentView(stage)
+        stage.put(ImageView(this).apply{setImageResource(R.drawable.office_art);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="Офис компании (временная иллюстрация)"},20,135,850,493)
+        stage.put(designText("AUTOMOTIVE",bold=true),922,180,486,64,54)
+        stage.put(designText("EMPIRE",bold=true),922,244,486,64,54)
+        stage.put(flatButton("Новая игра",R.id.new_game,true),936,350,360,58,22)
+        stage.put(flatButton("Продолжить",R.id.continue_game),936,426,360,58,22)
+        stage.put(flatButton("Настройки",R.id.settings),936,502,360,58,22)
+    }
+    private fun automotiveOffice(){val stage=DesignStage(this);stage.setBackgroundColor(getColor(R.color.game_bg));setContentView(stage)
+        stage.put(designText("Бюджет",muted=true),32,24,200,23,16)
+        stage.put(designText(id=R.id.budget,bold=true),32,50,245,34,27)
+        stage.put(designText("Всего продано",muted=true),300,24,250,23,16)
+        stage.put(designText(id=R.id.office_status,bold=true),300,50,250,34,27)
+        stage.put(designText(id=R.id.date,bold=true).apply{gravity=android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL},1030,22,294,56,23)
+        stage.put(flatButton("Ⅱ",R.id.menu).apply{contentDescription="Пауза"},1344,22,64,56,30)
+        stage.put(designText(id=R.id.headline,muted=true).apply{gravity=android.view.Gravity.CENTER},350,82,740,42,21)
+        stage.put(designText("Продажи",muted=true),32,232,244,30,20)
+        stage.put(designText(id=R.id.sales,bold=true),32,264,300,42,30)
+        stage.put(designText(id=R.id.sales_delta,muted=true),32,308,300,28,16)
+        stage.put(SalesGraph(this,null).apply{id=R.id.sales_graph},32,341,244,95)
+        stage.put(designText("Последние 12 месяцев",muted=true),32,442,270,24,14)
+        stage.put(ImageView(this).apply{id=R.id.office_art;setImageResource(R.drawable.office_art);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription="Офис компании (временная иллюстрация)"},363,112,950,551)
+        stage.put(LinearLayout(this).apply{id=R.id.navigation;orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER},96,704,1244,80)
     }
     private fun countryStart(){form("Выбор страны · январь 1980"){b->
         val name=input(b,"Название компании (новая игра заменит сохранение)")
@@ -64,20 +97,30 @@ class MainActivity : Activity() {
     }}
     private var dialog: Dialog?=null
     private fun close() { dialog?.dismiss() }
-    private fun form(title:String, pause:Boolean=false, fill:(LinearLayout)->Unit) { close();val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(16,8,16,8) };fill(box);val scroll=ScrollView(this).apply{addView(box)};val d=if(edition==Edition.automotive && !pause){Dialog(this,R.style.GameTheme).apply{val root=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;setPadding(16,12,16,12);setBackgroundColor(getColor(R.color.game_surface))};val top=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL};button(top,"‹ Назад"){close()};label(top,title);root.addView(top);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));setContentView(root)}}else AlertDialog.Builder(this).setTitle(title).setView(scroll).setNegativeButton("Закрыть",null).create();dialog=d;modal=true;clockBlocked=pause;clock.rebase(SystemClock.elapsedRealtime());d.setOnDismissListener { if(dialog===d){dialog=null;modal=false;clockBlocked=false;clock.rebase(SystemClock.elapsedRealtime())} };d.show();if(edition==Edition.automotive&&!pause)d.window?.setLayout(-1,-1) }
-    private fun label(box:LinearLayout,text:String) { box.addView(TextView(this).apply { this.text=text;textSize=16f;setPadding(4,8,4,8) }) }
+    private fun form(title:String, pause:Boolean=false, fill:(LinearLayout)->Unit) { close();val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(16,8,16,8) };fill(box);val scroll=ScrollView(this).apply{addView(box)};val d=if(edition==Edition.automotive && !pause){Dialog(this,R.style.GameTheme).apply{val root=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;setPadding(16,12,16,12);setBackgroundColor(getColor(R.color.game_surface))};val top=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL};top.addView(designText("‹  ${if(inOffice)"Офис" else "Назад"}",bold=true).apply{textSize=16f;setTextColor(getColor(R.color.game_blue));setPadding(4,8,16,8);minimumHeight=(48*resources.displayMetrics.density).toInt();isClickable=true;isFocusable=true;setOnClickListener{close()}},LinearLayout.LayoutParams(0,-2,1f));top.addView(designText(game?.let{"${it.date}  •  ${it.cash} у.е."}?:"Январь 1980",bold=true).apply{textSize=16f},LinearLayout.LayoutParams(-2,-2));root.addView(top);root.addView(designText(title,bold=true).apply{textSize=26f;setPadding(4,12,4,12)},LinearLayout.LayoutParams(-1,-2));root.addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(197,209,213))},LinearLayout.LayoutParams(-1,1));root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));setContentView(root)}}else AlertDialog.Builder(this).setTitle(title).setView(scroll).setNegativeButton("Закрыть",null).create();dialog=d;modal=true;clockBlocked=pause;clock.rebase(SystemClock.elapsedRealtime());d.setOnDismissListener { if(dialog===d){dialog=null;modal=false;clockBlocked=false;clock.rebase(SystemClock.elapsedRealtime())} };d.show();if(edition==Edition.automotive&&!pause)d.window?.setLayout(-1,-1) }
+    private fun label(box:LinearLayout,text:String) { box.addView(TextView(this).apply { this.text=text;textSize=16f;if(edition==Edition.automotive)setTextColor(getColor(R.color.game_ink));setPadding(4,8,4,8) }) }
     private fun input(box:LinearLayout,hint:String,value:String="",number:Boolean=false):EditText = EditText(this).apply { this.hint=hint;setText(value);isSingleLine=true;if(number)inputType=InputType.TYPE_CLASS_NUMBER;box.addView(this) }
     private fun button(box:LinearLayout,title:String,action:()->Unit) { box.addView(Button(this).apply { text=title;setOnClickListener { safe(action) } },if(box.orientation==LinearLayout.HORIZONTAL)LinearLayout.LayoutParams(0,-2,1f) else LinearLayout.LayoutParams(-1,-2)) }
-    private fun office() { inOffice=true;clock.rebase(SystemClock.elapsedRealtime());setContentView(R.layout.office);click(R.id.menu){pauseMenu()}
+    private fun office() { inOffice=true;clock.rebase(SystemClock.elapsedRealtime());if(edition==Edition.automotive)automotiveOffice() else setContentView(R.layout.office);click(R.id.menu){pauseMenu()}
         click(R.id.headline){news()};click(R.id.office_art){company()}
         val nav=findViewById<LinearLayout>(R.id.navigation);if(edition==Edition.automotive)navButton(nav,"Компания",R.drawable.nav_factory){company()};navButton(nav,"Проекты",R.drawable.nav_products){products()};navButton(nav,"Исследования",R.drawable.nav_research){research()};navButton(nav,"Заводы",R.drawable.nav_factory){factory()};marketButton=navButton(nav,"Рынок",R.drawable.nav_market){market()};navButton(nav,"Новости",R.drawable.nav_news){news()};refresh()
     }
     private var marketButton:Button?=null
-    private fun navButton(box:LinearLayout,title:String,icon:Int,action:()->Unit):Button=Button(this).apply{text=title;setCompoundDrawablesWithIntrinsicBounds(0,icon,0,0);compoundDrawablePadding=2;setOnClickListener{safe(action)};box.addView(this,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(3,0,3,0)})}
+    private fun navButton(box:LinearLayout,title:String,icon:Int,action:()->Unit):Button=Button(this).apply{text=title;setCompoundDrawablesWithIntrinsicBounds(0,icon,0,0);compoundDrawablePadding=2;setOnClickListener{safe(action)}
+        if(edition==Edition.automotive){background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22344750),null,android.graphics.drawable.ColorDrawable(Color.WHITE));backgroundTintList=null;elevation=0f;stateListAnimator=null;setTextColor(getColor(R.color.game_ink));compoundDrawableTintList=android.content.res.ColorStateList.valueOf(getColor(R.color.game_ink));setPadding(0,0,0,0);minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0;maxLines=1;setTextSize(12f)}
+        box.addView(this,LinearLayout.LayoutParams(0,if(edition==Edition.automotive)-1 else -2,1f).apply{setMargins(3,0,3,0)})}
     private fun company(){form("Компания"){b->val g=game!!;label(b,g.owner);if(g.historical)label(b,"Страна основания: ${g.home.nameAt(g.month)}");label(b,"Бюджет: ${g.cash} у.е.");label(b,"В разработке: ${g.projects.count{it.stage<3}}; выпущено: ${g.projects.count{it.stage==3}}");label(b,"Продажи за месяц: ${g.projects.sumOf{it.lastSold}} шт.");button(b,"Проекты"){products()}}}
     private fun pauseMenu(){form("Пауза",true){b->button(b,"Продолжить"){close()};button(b,"Сохранить"){save();Toast.makeText(this,"Игра сохранена",Toast.LENGTH_SHORT).show()};button(b,"Главное меню"){save();close();menu()}}}
-    private fun refreshDate(){val g=game?:return;findViewById<TextView>(R.id.date).text="%02d.%s".format(clock.day(g.month,g.startYear),g.date)}
-    private fun refresh() { val g=game!!;if(!inOffice)return;findViewById<TextView>(R.id.budget).text="${g.owner}: ${g.cash} у.е.";refreshDate();findViewById<TextView>(R.id.headline).text="Новости  •  "+(g.news.lastOrNull()?.text?:"Нет новых событий");findViewById<TextView>(R.id.sales).text="За месяц: ${g.projects.sumOf{it.lastSold}} шт.\n\n"+g.projects.filter{it.stage==3}.joinToString("\n\n") { "${it.name}\n${it.lastSold} шт.  |  склад ${it.stock}"+(if(g.historical)" · салон ${g.showroom(it.name)}" else "") };findViewById<TextView>(R.id.office_status).text="Проекты: ${g.projects.count{it.stage<3}}   •   Модели: ${g.projects.count{it.stage==3}}";findViewById<SalesGraph>(R.id.sales_graph).update(g.salesHistory);marketButton?.text=if(g.inbox().isEmpty())"Рынок" else "Рынок (${g.inbox().size})" }
+    private fun refreshDate(){val g=game?:return;findViewById<TextView>(R.id.date).text=if(edition==Edition.automotive)"${clock.day(g.month,g.startYear)} ${listOf("января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря")[g.month%12]} ${g.year}" else "%02d.%s".format(clock.day(g.month,g.startYear),g.date)}
+    private fun refresh() { val g=game!!;if(!inOffice)return;if(edition==Edition.automotive){
+        findViewById<TextView>(R.id.budget).text="${g.cash.toString().reversed().chunked(3).joinToString(" ").reversed()} у.е."
+        findViewById<TextView>(R.id.office_status).text=g.projects.sumOf{it.sold}.toString()
+        refreshDate();findViewById<TextView>(R.id.headline).text=g.news.lastOrNull()?.text?:"Нет новых событий"
+        val history=g.salesHistory;val current=history.lastOrNull()?:0;val previous=history.getOrNull(history.size-2)
+        findViewById<TextView>(R.id.sales).text="$current шт./мес."
+        findViewById<TextView>(R.id.sales_delta).text=when{previous==null->"Недостаточно данных";previous==0->if(current==0)"Без изменений" else "+$current шт. к прошлому месяцу";else->"%+.0f%% к прошлому месяцу".format((current-previous)*100.0/previous)}
+        findViewById<SalesGraph>(R.id.sales_graph).update(history);marketButton?.text=if(g.inbox().isEmpty())"Рынок" else "Рынок (${g.inbox().size})";return
+        };findViewById<TextView>(R.id.budget).text="${g.owner}: ${g.cash} у.е.";refreshDate();findViewById<TextView>(R.id.headline).text="Новости  •  "+(g.news.lastOrNull()?.text?:"Нет новых событий");findViewById<TextView>(R.id.sales).text="За месяц: ${g.projects.sumOf{it.lastSold}} шт.\n\n"+g.projects.filter{it.stage==3}.joinToString("\n\n") { "${it.name}\n${it.lastSold} шт.  |  склад ${it.stock}"+(if(g.historical)" · салон ${g.showroom(it.name)}" else "") };findViewById<TextView>(R.id.office_status).text="Проекты: ${g.projects.count{it.stage<3}}   •   Модели: ${g.projects.count{it.stage==3}}";findViewById<SalesGraph>(R.id.sales_graph).update(g.salesHistory);marketButton?.text=if(g.inbox().isEmpty())"Рынок" else "Рынок (${g.inbox().size})" }
     private fun advance() { val important=game!!.advance().filter{it.important};save();refresh();pendingNews.addAll(important) }
     private fun change(action:()->Unit) { action();save();refresh();close() }
     private fun research() { form("Исследования"){b->val g=game!!;label(b,if(g.researched)"Интеграция освоена" else if(g.researchDue>=0)"Осталось ${g.researchDue-g.month} мес." else "Интеграция: 500 у.е., 2 месяца");if(g.researchDue<0)button(b,"Исследовать"){change{g.research()}}} }
@@ -202,4 +245,20 @@ class BodyPreview(context:android.content.Context):View(context){
         paint.color=Color.rgb(54,135,119);c.drawPath(profile,paint);paint.color=Color.rgb(224,231,234);val glass=android.graphics.Path().apply{moveTo(l*.27f,-815f);lineTo(l*.40f,-h+80);lineTo(l*(if(s.base==0).69f else .82f),-h+80+s.roof*55);lineTo(l*(if(s.base==0).80f else .91f),-815f);close()};c.drawPath(glass,paint)
         paint.color=Color.rgb(52,71,80);paint.strokeWidth=22f;for(i in 1..s.doors/2){val x=l*.30f+i*l*.17f;c.drawLine(x,-805f,x,-365f,paint)};paint.strokeWidth=30f+s.wings*22f;c.drawLine(a-350,-760f,a+350,-760f,paint);c.drawLine(z-350,-760f,z+350,-760f,paint);c.restore()
     }
+}
+
+/** Native widgets fitted uniformly into the approved 1440 × 810 composition. */
+class DesignStage(context:android.content.Context):android.view.ViewGroup(context){
+    private data class Slot(val view:View,val x:Int,val y:Int,val w:Int,val h:Int,val text:Int)
+    private val slots=mutableListOf<Slot>()
+    fun put(view:View,x:Int,y:Int,w:Int,h:Int,text:Int=0){slots+=Slot(view,x,y,w,h,text);addView(view,LayoutParams(0,0))}
+    override fun onMeasure(widthMeasureSpec:Int,heightMeasureSpec:Int){
+        val w=MeasureSpec.getSize(widthMeasureSpec);val h=MeasureSpec.getSize(heightMeasureSpec);setMeasuredDimension(w,h);val vp=DesignViewport(w,h)
+        for(slot in slots){val b=vp.bounds(slot.x,slot.y,slot.w,slot.h);val view=slot.view
+            if(view is TextView && slot.text>0){val size=(slot.text*vp.scale).coerceAtLeast(1f);if(kotlin.math.abs(view.textSize-size)>0.1f)view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size)}
+            if(view is LinearLayout && view.id==R.id.navigation){for(i in 0 until view.childCount){val child=view.getChildAt(i) as? Button?:continue;val size=(20*vp.scale).coerceAtLeast(1f);if(kotlin.math.abs(child.textSize-size)>0.1f)child.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size)}}
+            view.measure(MeasureSpec.makeMeasureSpec(b.right-b.left,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(b.bottom-b.top,MeasureSpec.EXACTLY))
+        }
+    }
+    override fun onLayout(changed:Boolean,l:Int,t:Int,r:Int,b:Int){val vp=DesignViewport(r-l,b-t);for(slot in slots){val rect=vp.bounds(slot.x,slot.y,slot.w,slot.h);slot.view.layout(rect.left,rect.top,rect.right,rect.bottom)}}
 }

@@ -33,4 +33,5 @@ fun main() {
     competitiveTests()
     facilityTests()
     worldMarketTests()
+    designViewportTests()
 }
