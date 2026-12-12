@@ -34,4 +34,5 @@ fun main() {
     facilityTests()
     worldMarketTests()
     designViewportTests()
+    learningTests()
 }

@@ -1,0 +1,16 @@
+package org.tycoon2.nativegame
+
+fun learningTests(){
+    var passed=0
+    fun test(name:String,block:()->Unit){block();passed++;println("PASS learning: $name")}
+    fun game()=Game(Edition.automotive,"Player",1980,true,Country.LOCAL,true)
+    test("two starter bodies, not all components"){val g=game();check(g.availableModels("Кузов")==listOf(0,1)&&g.catalog().size==5&&g.availableModels("Двигатель")==listOf(0));check(g.bodyRightCost(1)==10000L&&g.cost("Автомобиль",listOf(1,0,0,0))<g.cost("Автомобиль",listOf(0,0,0,0)))}
+    test("either first car without research"){for(m in 0..1){val g=game();g.buyBody(m);g.create("First","Автомобиль",listOf(m,0,0,0),6500,5,gear=RunningGear());repeat(2){g.advance()};g.progress("First");g.progress("First");g.advance();check(g.projects.single().sold>0&&g.ownedBodies==setOf(m)&&!g.canDevelopAny())}}
+    test("study atomic rights and prerequisites"){val g=game();val cash=g.cash;check(runCatching{g.study("Кузов",1)}.isFailure&&g.cash==cash);check(runCatching{g.study("Двигатель",1)}.isFailure&&g.cash==cash);check(runCatching{g.research()}.isFailure&&g.cash==cash);g.buyBody(1);val before=g.cash;g.study("Кузов",1);check(g.cash==before-5000&&g.studyDue("Кузов",1)==4);check(runCatching{g.study("Кузов",1)}.isFailure&&g.cash==before-5000)}
+    test("separate knowledge, production only when ready"){val g=game();g.study("Двигатель",0);check(!g.canDevelop("Двигатель",0));check(runCatching{g.developComponent("M","Двигатель",0,1000,10)}.isFailure);repeat(2){g.advance()};check(g.canDevelop("Двигатель",0)&&!g.canDevelop("Платформа",0));check(runCatching{g.developComponent("P","Платформа",0,1000,10)}.isFailure);g.developComponent("M","Двигатель",0,1000,10);repeat(4){g.advance()};check(g.componentChoices("Двигатель").size==1)}
+    test("advanced supplier availability and learning distinct"){val g=game();repeat(18){g.advance()};check(1 in g.availableModels("Двигатель")&&!g.canDevelop("Двигатель",1));check(runCatching{g.study("Двигатель",1)}.isFailure);g.study("Двигатель",0);repeat(2){g.advance()};g.study("Двигатель",1);repeat(4){g.advance()};check(g.canDevelop("Двигатель",1))}
+    test("body-specific knowledge gates geometry"){val g=game();g.buyBody(0);g.buyBody(1);g.study("Кузов",0);repeat(2){g.advance()};val shape=BodyShape(0,4200,1690,1410,2520,1,4,1);check(runCatching{g.developBody("H",shape.copy(base=1))}.isFailure);g.developBody("S",shape);check(g.bodyProjects.size==1)}
+    test("learning save replay"){val g=game();g.buyBody(1);g.study("Кузов",1);g.study("Платформа",0);g.advance();val h=Game.decode(g.edition,g.encode());check(h.starterChoice&&h.studyDue("Кузов",1)==4&&g.cash==h.cash);repeat(8){g.advance();h.advance();check(g.cash==h.cash&&g.news==h.news&&g.canDevelop("Кузов",1)==h.canDevelop("Кузов",1))};check(g.news.count{it.text.contains("освоено производство") }==2)}
+    test("v13 migration retains prices and generic research"){val g=Game(Edition.automotive,"Legacy",1980);g.research();repeat(2){g.advance()};val p=java.util.Properties().apply{load(java.io.StringReader(g.encode()));setProperty("version","13")};val h=Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString());check(!h.starterChoice&&h.canDevelop("Платформа",0)&&h.bodyRightCost(1)==16000L&&h.cash==g.cash&&h.availableModels("Кузов")==listOf(0))}
+    println("$passed/8 Learning PASS")
+}
