@@ -29,6 +29,18 @@ class Commerce {
     private val listings=linkedMapOf<String,Int>()
     var month=0; private set
     fun pay(from:String,to:String,amount:Long){require(from!=to && amount>0 && balance(from)>=amount);val next=Math.addExact(balance(to),amount);wallets[from]=balance(from)-amount;wallets[to]=next}
+    internal fun hasCompany(company:String)=company in wallets
+    internal fun makerOf(product:String)=makers[product]
+    /** Purchase an explicitly interchangeable supplier SKU into the standard parts ledger. */
+    internal fun sourceEquivalent(buyer:String,sku:String,standard:String,target:Int,maxPrice:Int):Int {
+        require(buyer in wallets && sku!=standard && standard in makers && sku in makers && target>=0 && maxPrice>0)
+        val seller=makers.getValue(sku);val price=listings[sku]?:return 0
+        if(seller==buyer||price>maxPrice)return 0
+        val n=minOf((target-stock(buyer,standard)).coerceAtLeast(0),stock(seller,sku),(balance(buyer)/price).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        if(n==0)return 0
+        val proceeds=n.toLong()*price;val nextCash=Math.addExact(balance(seller),proceeds);val nextStock=Math.addExact(stock(buyer,standard),n)
+        stocks[seller to sku]=stock(seller,sku)-n;stocks[buyer to standard]=nextStock;wallets[buyer]=balance(buyer)-proceeds;wallets[seller]=nextCash;return n
+    }
     fun balance(company:String)=wallets.getValue(company)
     fun stock(company:String,product:String)=stocks[company to product] ?: 0
     fun offerState(id:String)=offers.getValue(id)
