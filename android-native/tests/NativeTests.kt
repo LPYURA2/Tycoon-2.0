@@ -32,4 +32,5 @@ fun main() {
     auditTests()
     competitiveTests()
     facilityTests()
+    worldMarketTests()
 }

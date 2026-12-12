@@ -9,6 +9,19 @@ class Commerce {
     private val stocks=linkedMapOf<Pair<String,String>,Int>()
     private val dealerStocks=linkedMapOf<Pair<String,String>,Int>()
     fun dealerStock(company:String,product:String)=dealerStocks[company to product]?:0
+    private val exportStocks=linkedMapOf<Triple<String,String,Country>,Int>()
+    fun exportStock(company:String,product:String,country:Country)=exportStocks[Triple(company,product,country)]?:0
+    fun shipExport(company:String,product:String,country:Country,quantity:Int,freight:Int):Int {
+        require(country!=Country.LOCAL && makers[product]==company && quantity>=0 && freight>0)
+        val n=minOf(quantity,stock(company,product),(balance(company)/freight).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        val key=Triple(company,product,country);val next=Math.addExact(exportStock(company,product,country),n)
+        debit(company,n.toLong()*freight);stocks[company to product]=stock(company,product)-n;exportStocks[key]=next;return n
+    }
+    fun retailExport(company:String,product:String,country:Country,demand:Int,price:Int):Int {
+        require(country!=Country.LOCAL && makers[product]==company && demand>=0 && price>0)
+        val n=minOf(exportStock(company,product,country),demand);val cash=Math.addExact(balance(company),n.toLong()*price)
+        exportStocks[Triple(company,product,country)]=exportStock(company,product,country)-n;wallets[company]=cash;return n
+    }
     private val makers=linkedMapOf<String,String>()
     private val plants=linkedMapOf<String,Plant>()
     private val offers=linkedMapOf<String,Offer>()
@@ -102,7 +115,7 @@ class Commerce {
         fun rows(key:String,items:List<List<Any>>) { p.setProperty(key,items.size.toString());items.forEachIndexed { i,row -> row.forEachIndexed { j,v -> p.setProperty("$key.$i.$j",v.toString()) } } }
         p.setProperty("month",month.toString())
         rows("wallet",wallets.map{listOf(it.key,it.value)});rows("maker",makers.map{listOf(it.key,it.value)})
-        rows("stock",stocks.map{listOf(it.key.first,it.key.second,it.value)});rows("dealer",dealerStocks.map{listOf(it.key.first,it.key.second,it.value)});rows("plant",plants.map{listOf(it.key,it.value.capacity,it.value.overhead,it.value.remaining)})
+        rows("stock",stocks.map{listOf(it.key.first,it.key.second,it.value)});rows("dealer",dealerStocks.map{listOf(it.key.first,it.key.second,it.value)});rows("export",exportStocks.map{listOf(it.key.first,it.key.second,it.key.third.name,it.value)});rows("plant",plants.map{listOf(it.key,it.value.capacity,it.value.overhead,it.value.remaining)})
         rows("listing",listings.map{listOf(it.key,it.value)})
         fun fields(o:Offer)=listOf(o.seller,o.buyer,o.product,o.quantity,o.price,o.state)
         rows("offer",offers.map{listOf(it.key)+fields(it.value)})
@@ -117,6 +130,7 @@ class Commerce {
             rows("wallet",2){c.addCompany(it[0],it[1].toLong())};rows("maker",2){c.register(it[1],it[0])}
             rows("stock",3){c.restoreOpening(it[0],it[1],it[2].toInt())}
             if(p.containsKey("dealer"))rows("dealer",3){val key=it[0] to it[1];val n=it[2].toInt();require(c.makers[it[1]]==it[0] && n>=0 && key !in c.dealerStocks);c.dealerStocks[key]=n}
+            if(p.containsKey("export"))rows("export",4){val key=Triple(it[0],it[1],Country.valueOf(it[2]));val n=it[3].toInt();require(c.makers[it[1]]==it[0] && key.third!=Country.LOCAL && n>=0 && key !in c.exportStocks);c.exportStocks[key]=n}
             rows("plant",4){c.plant(it[0],it[1].toInt(),it[2].toInt());val left=it[3].toInt();require(left in 0..it[1].toInt());c.plants[it[0]]=c.plants.getValue(it[0]).copy(remaining=left)}
             rows("listing",2){c.list(c.makers.getValue(it[0]),it[0],it[1].toInt())}
             fun offer(a:List<String>)=Offer(a[1],a[2],a[3],a[4].toInt(),a[5].toInt(),a[6]).also{c.validate(it);require(it.state in listOf("open","accepted","rejected"))}

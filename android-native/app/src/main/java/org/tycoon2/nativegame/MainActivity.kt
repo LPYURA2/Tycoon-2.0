@@ -45,11 +45,23 @@ class MainActivity : Activity() {
     private fun safe(block:()->Unit) { try { block() } catch(e:Exception) { Toast.makeText(this,e.message ?: "Ошибка операции",Toast.LENGTH_LONG).show() } }
     private fun click(id:Int, action:()->Unit) { findViewById<View>(id).setOnClickListener { safe(action) } }
     private fun menu() { inOffice=false;pendingNews.clear();clock.rebase(SystemClock.elapsedRealtime());setContentView(R.layout.menu)
-        click(R.id.new_game) { form("Новая игра (заменит сохранение)") { box -> val n=input(box,"Название компании"); button(box,"Создать") { val next=Game(edition,n.text.toString().trim(),if(edition==Edition.automotive)1980 else 2000);game=next;clock.restore(0);pendingNews.clear();save();close();office() } } }
+        click(R.id.new_game) { if(edition==Edition.automotive)countryStart() else form("Новая игра (заменит сохранение)") { box -> val n=input(box,"Название компании"); button(box,"Создать") { val next=Game(edition,n.text.toString().trim(),if(edition==Edition.automotive)1980 else 2000);game=next;clock.restore(0);pendingNews.clear();save();close();office() } } }
         findViewById<Button>(R.id.continue_game).isEnabled=prefs.contains("world")
         click(R.id.continue_game) { game=Game.decode(edition,prefs.getString("world",null)!!);clock.restore(prefs.getLong("clock_elapsed",0).coerceIn(0,clock.monthMillis-1));office() }
         click(R.id.settings) { form("Настройки") { box -> box.addView(CheckBox(this).apply { text="Не выключать экран";isChecked=prefs.getBoolean("keep_screen",false);setOnCheckedChangeListener{_,value->prefs.edit().putBoolean("keep_screen",value).apply();applyScreenSetting()} }) } }
     }
+    private fun countryStart(){form("Выбор страны · январь 1980"){b->
+        val name=input(b,"Название компании (новая игра заменит сохранение)")
+        val split=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL};b.addView(split)
+        val left=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};split.addView(left,LinearLayout.LayoutParams(0,-2,3f))
+        val detail=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(16,0,0,0)};split.addView(detail,LinearLayout.LayoutParams(0,-2,2f))
+        var selected=Country.US;val countries=Country.playable(0)
+        val filter=choose(left,listOf("Все регионы")+countries.map{it.continent}.distinct());val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};left.addView(list)
+        fun show(){detail.removeAllViews();label(detail,selected.nameAt(0));label(detail,selected.continent);label(detail,"Стартовый бюджет: 150 000 у.е.");label(detail,"Ориентир цены: ${selected.reference(0)} у.е.");label(detail,"Индекс размера рынка: ${selected.scale}");label(detail,"Условия условные; не историческая статистика.")}
+        fun draw(){list.removeAllViews();for(c in countries.filter{filter.selectedItemPosition==0 || it.continent==filter.selectedItem.toString()})button(list,c.nameAt(0)){selected=c;show()}}
+        filter.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{override fun onItemSelected(p:AdapterView<*>?,v:View?,position:Int,id:Long){draw()};override fun onNothingSelected(p:AdapterView<*>?){} }
+        draw();show();button(b,"Основать компанию"){val next=Game(edition,name.text.toString().trim(),1980,true,selected);game=next;clock.restore(0);pendingNews.clear();save();close();office()}
+    }}
     private var dialog: Dialog?=null
     private fun close() { dialog?.dismiss() }
     private fun form(title:String, pause:Boolean=false, fill:(LinearLayout)->Unit) { close();val box=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setPadding(16,8,16,8) };fill(box);val scroll=ScrollView(this).apply{addView(box)};val d=if(edition==Edition.automotive && !pause){Dialog(this,R.style.GameTheme).apply{val root=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL;setPadding(16,12,16,12);setBackgroundColor(getColor(R.color.game_surface))};val top=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL};button(top,"‹ Назад"){close()};label(top,title);root.addView(top);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));setContentView(root)}}else AlertDialog.Builder(this).setTitle(title).setView(scroll).setNegativeButton("Закрыть",null).create();dialog=d;modal=true;clockBlocked=pause;clock.rebase(SystemClock.elapsedRealtime());d.setOnDismissListener { if(dialog===d){dialog=null;modal=false;clockBlocked=false;clock.rebase(SystemClock.elapsedRealtime())} };d.show();if(edition==Edition.automotive&&!pause)d.window?.setLayout(-1,-1) }
@@ -62,7 +74,7 @@ class MainActivity : Activity() {
     }
     private var marketButton:Button?=null
     private fun navButton(box:LinearLayout,title:String,icon:Int,action:()->Unit):Button=Button(this).apply{text=title;setCompoundDrawablesWithIntrinsicBounds(0,icon,0,0);compoundDrawablePadding=2;setOnClickListener{safe(action)};box.addView(this,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(3,0,3,0)})}
-    private fun company(){form("Компания"){b->val g=game!!;label(b,g.owner);label(b,"Бюджет: ${g.cash} у.е.");label(b,"В разработке: ${g.projects.count{it.stage<3}}; выпущено: ${g.projects.count{it.stage==3}}");label(b,"Продажи за месяц: ${g.projects.sumOf{it.lastSold}} шт.");button(b,"Проекты"){products()}}}
+    private fun company(){form("Компания"){b->val g=game!!;label(b,g.owner);if(g.historical)label(b,"Страна основания: ${g.home.nameAt(g.month)}");label(b,"Бюджет: ${g.cash} у.е.");label(b,"В разработке: ${g.projects.count{it.stage<3}}; выпущено: ${g.projects.count{it.stage==3}}");label(b,"Продажи за месяц: ${g.projects.sumOf{it.lastSold}} шт.");button(b,"Проекты"){products()}}}
     private fun pauseMenu(){form("Пауза",true){b->button(b,"Продолжить"){close()};button(b,"Сохранить"){save();Toast.makeText(this,"Игра сохранена",Toast.LENGTH_SHORT).show()};button(b,"Главное меню"){save();close();menu()}}}
     private fun refreshDate(){val g=game?:return;findViewById<TextView>(R.id.date).text="%02d.%s".format(clock.day(g.month,g.startYear),g.date)}
     private fun refresh() { val g=game!!;if(!inOffice)return;findViewById<TextView>(R.id.budget).text="${g.owner}: ${g.cash} у.е.";refreshDate();findViewById<TextView>(R.id.headline).text="Новости  •  "+(g.news.lastOrNull()?.text?:"Нет новых событий");findViewById<TextView>(R.id.sales).text="За месяц: ${g.projects.sumOf{it.lastSold}} шт.\n\n"+g.projects.filter{it.stage==3}.joinToString("\n\n") { "${it.name}\n${it.lastSold} шт.  |  склад ${it.stock}"+(if(g.historical)" · салон ${g.showroom(it.name)}" else "") };findViewById<TextView>(R.id.office_status).text="Проекты: ${g.projects.count{it.stage<3}}   •   Модели: ${g.projects.count{it.stage==3}}";findViewById<SalesGraph>(R.id.sales_graph).update(g.salesHistory);marketButton?.text=if(g.inbox().isEmpty())"Рынок" else "Рынок (${g.inbox().size})" }
@@ -114,20 +126,20 @@ class MainActivity : Activity() {
         g.lastAssemblyOutput?.let{n->content.addView(ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=g.capacity;progress=n;contentDescription="Фактический выпуск $n из ${g.capacity}"},LinearLayout.LayoutParams(-1,12))}
         label(content,"Сбыт: до ${g.dealerCapacity} машин в месяц")
         fun row(name:String,cap:String,state:String,heading:Boolean=false){val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,8,0,8)};content.addView(line);for((i,value) in listOf(name,cap,state).withIndex()){line.addView(TextView(this).apply{text=value;textSize=if(heading)12f else 14f;setTextColor(getColor(if(heading)R.color.game_muted else if(i==2)R.color.game_blue else R.color.game_ink));if(i==0&&!heading)setTypeface(null,android.graphics.Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,if(i==0)2f else 1f))};content.addView(View(this).apply{setBackgroundColor(Color.rgb(197,209,213))},LinearLayout.LayoutParams(-1,1))}
-        row("Предприятие","Мощность","Состояние",true);row("Мастерская","10 / мес.","Введена");row("Первый автосалон","10 / мес.","Введён")
-        for(f in g.facilityProjects)row(f.name+" · "+f.kind.title,if(f.due<=g.month)"${f.kind.units} / мес." else "—",if(f.due<=g.month)"Введён" else "${f.due-g.month} мес.")
-        label(content,"Снимок на момент открытия. Мощности местной сети объединены.");button(content,"Обновить"){facilityNetwork()}
+        row("Предприятие","Мощность","Состояние",true);row("Мастерская · "+g.home.nameAt(g.month),"10 / мес.","Введена");row("Первый автосалон · "+g.home.nameAt(g.month),"10 / мес.","Введён")
+        for(f in g.facilityProjects)row(f.name+" · "+f.kind.title+" · "+f.country.nameAt(g.month),if(f.due<=g.month)"${f.kind.units} / мес." else "—",if(f.due<=g.month)"Введён" else "${f.due-g.month} мес.")
+        label(content,"Снимок на момент открытия. Сборка объединена; дилерские запасы разделены по рынкам.");button(content,"Обновить"){facilityNetwork()}
     }}
-    private fun facilityEditor(){form("Строительство"){b->val g=game!!;label(b,"Доступные средства: ${g.cash} у.е.");val name=input(b,"Название объекта");val kinds=FacilityKind.entries;val selection=choose(b,kinds.map{it.title});for(k in kinds)label(b,"${k.title}: +${k.units} машин/мес. · ${k.investment} у.е. · ${k.months} мес. · содержание ${k.overhead}/мес.");button(b,"Начать строительство"){g.buildFacility(name.text.toString().trim(),kinds[selection.selectedItemPosition]);save();refresh();facilityNetwork()}}}
+    private fun facilityEditor(initial:Country?=null){form("Строительство"){b->val g=game!!;label(b,"Доступные средства: ${g.cash} у.е.");val name=input(b,"Название объекта");val kinds=FacilityKind.entries;val selection=choose(b,kinds.map{it.title});val countries=if(g.home==Country.LOCAL)listOf(g.home)else Country.playable(g.month);label(b,"Страна объекта (зарубежные — только автосалоны)");val country=choose(b,countries.map{it.nameAt(g.month)}).apply{setSelection(countries.indexOf(initial?:g.home).coerceAtLeast(0))};if(initial!=null&&initial!=g.home)selection.setSelection(1);for(k in kinds)label(b,"${k.title}: +${k.units} машин/мес. · ${k.investment} у.е. · ${k.months} мес. · содержание ${k.overhead}/мес.");button(b,"Начать строительство"){g.buildFacility(name.text.toString().trim(),kinds[selection.selectedItemPosition],countries[country.selectedItemPosition]);save();refresh();facilityNetwork()}}}
     private fun productionPlans() { form("Производство"){b->val g=game!!;label(b,"Общая мощность: ${g.capacity} за месяц");if(g.historical)button(b,"Склад и сбыт"){dealer()} ;for(p in g.projects.filter{it.stage==3}){label(b,"${p.name}: склад ${p.stock}, всего продано ${p.sold}");val price=input(b,"Цена",p.price.toString(),true);val plan=input(b,"План",p.plan.toString(),true);button(b,"Применить"){change{g.configure(p.name,price.text.toString().toInt(),plan.text.toString().toInt())}}}} }
     private fun dealer(){form("Склад и сбыт"){b->val g=game!!
-        label(b,"Местный канал: до ${g.dealerCapacity} машин в месяц, доставка 100 у.е. за машину. Выручка только после продажи.")
+        label(b,"Сеть: до ${g.dealerCapacity} машин в месяц. Внутренний фрахт 100, экспортный 250–450 у.е. Выручка только после продажи.")
         val target=input(b,"Целевой запас на модель (0–${g.dealerCapacity})",g.dealerTarget.toString(),true)
         button(b,"Применить"){g.configureDealer(target.text.toString().toInt());save();refresh();dealer()}
-        for(p in g.projects.filter{it.stage==3})label(b,"${p.name}: завод ${p.stock} · автосалон ${g.showroom(p.name)} · продано за месяц ${p.lastSold}")
+        for(p in g.projects.filter{it.stage==3}){label(b,"${p.name}: завод ${p.stock} · внутренний салон ${g.showroom(p.name)} · продано за месяц ${p.lastSold}");for(c in Country.playable(g.month).filter{it!=g.home&&g.marketCapacity(it)>0})label(b,"${c.nameAt(g.month)}: запас ${g.marketStock(p.name,c)}") }
     }}
     private fun market() { form("Рынок и контракты"){b->val g=game!!
-        if(g.historical)button(b,"Обзор рынка"){marketOverview()}
+        if(g.historical){button(b,"Обзор рынка"){marketOverview()};if(g.home!=Country.LOCAL)button(b,"Мировой рынок"){worldMarket()}}
         button(b,"Входящие предложения (${g.inbox().size})"){inbox()}
         button(b,"Закупить комплектующие"){buyParts()}
         button(b,"Предложить поставку комплектующих"){tradeForm(true,false)}
@@ -136,10 +148,19 @@ class MainActivity : Activity() {
         for((id,c) in g.contracts())label(b,"$id: ${c.offer.product}, ${c.state}, поставок ${c.delivered}/${c.periods}, пропуски ${c.sellerMisses}/${c.buyerMisses}")
         for((id,o) in g.offers())label(b,"$id: ${o.product}, ${o.quantity} шт., ${o.state}")
     } }
+    private fun worldMarket(){form("Мировой рынок"){b->val g=game!!;label(b,g.date+"  •  Условные адресуемые рынки")
+        val split=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL};b.addView(split)
+        val sidebar=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};split.addView(sidebar,LinearLayout.LayoutParams(0,-2,1f))
+        val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(12,0,0,0)};split.addView(content,LinearLayout.LayoutParams(0,-2,4f))
+        fun draw(mode:Int){content.removeAllViews();label(content,"Страна / спрос / доступ / мои продажи")
+            for(c in Country.playable(g.month).filter{mode==0 || (g.marketCapacity(it)>0)==(mode==1)}){val cap=g.marketCapacity(c);val demand=if(c==g.home)g.marketDemand(c) else g.marketDemand(c)/3;button(content,"${c.nameAt(g.month)} · $demand · ${if(cap>0)"$cap/мес." else "Нет сети"} · ${if(g.retailReportAvailable)g.marketSales(c).toString() else "—"}"){countryMarket(c)}}
+        };button(sidebar,"Все страны"){draw(0)};button(sidebar,"Мои рынки"){draw(1)};button(sidebar,"Новые рынки"){draw(2)};draw(0)
+    }}
+    private fun countryMarket(country:Country){form(country.nameAt(game!!.month)){b->val g=game!!;label(b,"Ориентир цены: ${g.marketReference(country)} у.е.");label(b,"Адресуемый спрос: ${if(country==g.home)g.marketDemand(country) else g.marketDemand(country)/3} / мес.");label(b,"Дилерская мощность: ${g.marketCapacity(country)} / мес. · доставка ${country.freightFrom(g.home)} у.е.");for(p in g.projects.filter{it.stage==3})label(b,"${p.name}: запас ${g.marketStock(p.name,country)}");button(b,"Открыть автосалон"){facilityEditor(country)};button(b,"Все страны"){worldMarket()}}}
     private fun marketOverview(){form("Обзор рынка"){b->val g=game!!
-        label(b,"Местный рынок · ${g.date} · потенциальный спрос ${g.demandAt()} машин/мес.")
+        label(b,"${g.home.nameAt(g.month)} · ${g.date} · внутренний спрос ${g.demandAt()} машин/мес.")
         if(!g.retailReportAvailable)label(b,"Нет данных последнего рыночного расчёта") else {
-            label(b,"Фактические розничные продажи: ${g.retailTotal} из ${g.demandAt()}")
+            label(b,"Фактическая розница всех активных рынков: ${g.retailTotal}")
             for(p in g.projects.filter{it.stage==3})label(b,"${g.owner} · ${p.name} · текущая цена ${p.price} · розница ${g.retailLast(p.name)}")
             for(p in g.rivalProjects.filter{it.stage==3})label(b,"${Game.RIVAL} · ${p.name} · текущая цена ${p.price} · розница ${g.retailLast(p.name,true)}")
         };label(b,"Оптовые поставки не входят в розничный отчёт.")

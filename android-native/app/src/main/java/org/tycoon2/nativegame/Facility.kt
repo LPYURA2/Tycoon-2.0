@@ -4,4 +4,4 @@ package org.tycoon2.nativegame
 enum class FacilityKind(val title:String,val units:Int,val investment:Long,val months:Int,val overhead:Int) {
     ASSEMBLY("Сборочный завод",20,50000,4,1200), DEALER("Автосалон",20,20000,2,300)
 }
-data class Facility(val name:String,val kind:FacilityKind,val due:Int)
+data class Facility(val name:String,val kind:FacilityKind,val due:Int,val country:Country=Country.LOCAL)

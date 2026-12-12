@@ -10,7 +10,7 @@ data class Product(val name: String, val kind: String, val models: List<Int>, va
 data class News(val month: Int, val text: String, val important: Boolean = false)
 
 // Native slice, not yet a full port of the reference simulation.
-class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val progressive:Boolean=startYear==1980) {
+class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val progressive:Boolean=startYear==1980, val home:Country=Country.LOCAL) {
     val historical get()=edition==Edition.automotive && startYear==1980
     private val bodyRights=linkedSetOf<Int>()
     val ownedBodies get()=bodyRights.toSet()
@@ -69,10 +69,33 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     private fun assemblyOverhead()=800+readyFacilities(FacilityKind.ASSEMBLY).size*FacilityKind.ASSEMBLY.overhead
     var lastAssemblyOutput:Int?=null;private set
     private var dealerOperating=10
-    fun buildFacility(name:String,kind:FacilityKind){
+    private val foreignOperating=linkedMapOf<Country,Int>()
+    private val countrySales=linkedMapOf<Country,Int>()
+    fun marketSales(country:Country)=countrySales[country]?:0
+    fun marketCapacity(country:Country)=(if(country==home)10 else 0)+readyFacilities(FacilityKind.DEALER).filter{it.country==country}.size*FacilityKind.DEALER.units
+    fun marketStock(name:String,country:Country)=if(country==home)commerce.dealerStock(owner,productId(name)) else commerce.exportStock(owner,productId(name),country)
+    fun marketDemand(country:Country,tick:Int=month):Int {require(tick>=0);return country.demand(baseDemand((tick.toLong()+country.offset).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),tick)}
+    fun marketReference(country:Country)=country.reference(month)
+    private fun exportMarkets(rows:List<Triple<String,String,Product>>):Map<String,Int>{
+        val totals=linkedMapOf<String,Int>();val models=rows.filter{it.first==owner}
+        val markets=foreignOperating.keys.sortedBy{it.name};if(markets.isEmpty())return totals
+        for(i in markets.indices){val country=markets[(i+month%markets.size)%markets.size];val cap=foreignOperating.getValue(country)
+            val freight=country.freightFrom(home);val budget=minOf(cap.toLong(),cash/freight).toInt()
+            val dispatch=models.map{(_,id,_)->MarketBid(id,owner,minOf(commerce.stock(owner,id),(dealerPlan-commerce.exportStock(owner,id,country)).coerceAtLeast(0)),1)}
+            for((id,n) in CompetitiveMarket.allocate(budget,dispatch,mapOf(owner to budget),month))if(n>0)check(commerce.shipExport(owner,id,country,n,freight)==n)
+            // Addressable export demand is only a portion of the illustrative local market.
+            val total=marketDemand(country)/3
+            val bids=models.map{(_,id,p)->val q=DemandModel.quota(total,productQuality(p,owner),memory.weight(id),marketReference(country),p.price,true);MarketBid(id,owner,minOf(q,commerce.exportStock(owner,id,country)),q)}
+            val allocation=CompetitiveMarket.allocate(total,bids,mapOf(owner to cap),month)
+            for((_,id,p) in models){val n=allocation.getValue(id);check(commerce.retailExport(owner,id,country,n,p.price)==n);totals[id]=(totals[id]?:0)+n}
+            countrySales[country]=allocation.values.sum()
+        };return totals
+    }
+    fun buildFacility(name:String,kind:FacilityKind,country:Country=home){
+        require(country.available(month) && (country==home || home!=Country.LOCAL && country!=Country.LOCAL && kind==FacilityKind.DEALER))
         require(historical && name.isNotBlank() && name.length<=40 && name !in facilities && name !in listOf("Мастерская", "Первый автосалон"))
         require(facilities.size < (Int.MAX_VALUE-1000)/1200 && cash>=kind.investment)
-        val due=Math.addExact(month,kind.months);commerce.debit(owner,kind.investment);facilities[name]=Facility(name,kind,due)
+        val due=Math.addExact(month,kind.months);commerce.debit(owner,kind.investment);facilities[name]=Facility(name,kind,due,country)
     }
     private fun finishFacilities(){
         val finished=facilities.values.filter{it.due==month}
@@ -80,8 +103,8 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
         for(f in finished)history+=News(month,"$owner: ${f.name} введён в эксплуатацию")
     }
     private fun operateDealers(){
-        dealerOperating=10
-        for(f in readyFacilities(FacilityKind.DEALER))if(cash>=f.kind.overhead){commerce.debit(owner,f.kind.overhead.toLong());dealerOperating+=f.kind.units}
+        dealerOperating=10;foreignOperating.clear()
+        for(f in readyFacilities(FacilityKind.DEALER))if(cash>=f.kind.overhead){commerce.debit(owner,f.kind.overhead.toLong());if(f.country==home)dealerOperating+=f.kind.units else foreignOperating[f.country]=(foreignOperating[f.country]?:0)+f.kind.units}
     }
     private var dealerPlan=10
     val dealerTarget get()=dealerPlan
@@ -94,25 +117,26 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     val retailTotal get()=lastRetail.values.sum()
     private fun marketRows()=products.filter{it.stage==3}.map{Triple(owner,productId(it.name),it)}+rivalProducts.filter{it.stage==3}.map{Triple(RIVAL,rivalId(it.name),it)}
     private fun clearMarket(demand:MutableMap<String,Int>,wholesale:Map<String,Int>){
-        val rows=marketRows();lastRetail.clear();val limits=mapOf(owner to dealerOperating,RIVAL to 40)
+        val rows=marketRows();lastRetail.clear();countrySales.clear();val limits=mapOf(owner to dealerOperating,RIVAL to 40)
         for((company,cap) in limits){
             val target=if(company==owner)dealerPlan else cap
             val bids=rows.filter{it.first==company}.map{(_,id,_)->MarketBid(id,company,minOf(commerce.stock(company,id),(target-commerce.dealerStock(company,id)).coerceAtLeast(0)),1)}
             val budget=minOf(cap.toLong(),commerce.balance(company)/100).toInt()
             for((id,n) in CompetitiveMarket.allocate(budget,bids,mapOf(company to budget),month))if(n>0)check(commerce.shipToDealer(company,id,n,100)==n)
         }
+        val exports=exportMarkets(rows)
         for(kind in edition.kinds){
             val candidates=rows.filter{it.third.kind==kind};val total=demand.getValue(kind)
             val bids=candidates.map{(company,id,p)->val q=DemandModel.quota(total,productQuality(p,company),memory.weight(id),referencePrice,p.price,true);MarketBid(id,company,minOf(q,commerce.dealerStock(company,id)),q)}
             val allocation=CompetitiveMarket.allocate(total,bids,limits,month)
-            for((company,id,p) in candidates.sortedBy{it.second}){val n=allocation.getValue(id);check(commerce.retailDealer(company,id,n,p.price)==n);lastRetail[id]=n;recordSale(p,company,id,n,if(company==owner)wholesale[id]?:0 else 0)}
+            for((company,id,p) in candidates.sortedBy{it.second}){val n=allocation.getValue(id);check(commerce.retailDealer(company,id,n,p.price)==n);val exported=exports[id]?:0;lastRetail[id]=n+exported;if(company==owner)countrySales[home]=(countrySales[home]?:0)+n;recordSale(p,company,id,n+exported,if(company==owner)wholesale[id]?:0 else 0)}
             demand[kind]=total-allocation.values.sum()
         }
     }
     private val monthlySales=mutableListOf<Int>()
     val salesHistory get()=monthlySales.toList()
     val year get()=startYear+month/12
-    val referencePrice get()=if(historical)6900 else 220
+    val referencePrice get()=if(historical)marketReference(home) else 220
     val capacity get()=if(historical)10+extraCapacity(FacilityKind.ASSEMBLY) else 40
     val assemblyCost get()=if(historical)500 else 15
     val prototypeCost get()=if(historical)5000 else 500
@@ -124,8 +148,9 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     fun availableModels(role:String)= (0..1).filter{month>=availableFrom(role,it)}
     private fun availablePart(id:String)=edition.kinds.flatMap{roles(it)}.distinct().any{r->availableModels(r).any{m->partId(r,m)==id}}
     fun buyBody(model:Int) { require(historical && model in availableModels("Кузов") && model !in bodyRights);commerce.pay(owner,SUPPLIER,if(model==0)12000 else 16000);bodyRights.add(model) }
-    fun demandAt(tick:Int=month):Int { require(tick>=0);if(!historical)return 60;val period=tick/36;fun anchor(n:Int):Int { val x=(n.toLong()*1103515245L+12345L) xor (n.toLong()*2654435761L);return 30+((x and 0x7fffffffL)%61).toInt() };return (anchor(period)*(36-tick%36)+anchor(period+1)*(tick%36))/36 }
-    init { require(startYear==2000 || startYear==1980 && edition==Edition.automotive);require(owner.isNotBlank() && owner.length <= 32 && owner !in listOf(SUPPLIER,RIVAL)) }
+    fun demandAt(tick:Int=month):Int=if(historical)marketDemand(home,tick) else baseDemand(tick)
+    private fun baseDemand(tick:Int):Int { require(tick>=0);if(!historical)return 60;val period=tick/36;fun anchor(n:Int):Int { val x=(n.toLong()*1103515245L+12345L) xor (n.toLong()*2654435761L);return 30+((x and 0x7fffffffL)%61).toInt() };return (anchor(period)*(36-tick%36)+anchor(period+1)*(tick%36))/36 }
+    init { require(startYear==2000 || startYear==1980 && edition==Edition.automotive);require(home==Country.LOCAL || historical && home.available(0));require(owner.isNotBlank() && owner.length <= 32 && owner !in listOf(SUPPLIER,RIVAL)) }
     var month = 0; private set
     private var commerce = opening(if(historical)150000 else 40000)
     val cash get()=commerce.balance(owner)
@@ -252,6 +277,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     private fun recordFirst(who: String) { if(first==null) { first=who; history += News(month,if(historical)"$who: первая продажа в текущей кампании" else "$who: первое коммерческое внедрение технологии интеграции",true) } }
     fun advance(): List<News> {
         val start = history.size; month++
+        if(historical && home!=Country.LOCAL){if(month==129)history+=News(month,"ФРГ: переход к объединённой Германии. Имущество сохранено.");if(month==144)history+=News(month,"После распада СССР: российский рынок меняет условия, открыт отдельный рынок Украины.")}
         if(historical && progressive)for(r in roles("Автомобиль"))if(availableFrom(r,1)==month)history+=News(month,"$SUPPLIER: новая позиция в каталоге — $r, ${parts("Автомобиль",roles("Автомобиль").map{if(it==r)1 else 0}).first{it.role==r}.model}")
         for(b in bodies.values)if(b.due==month)history+=News(month,"$owner: кузов ${b.name} готов к использованию")
         if(researchDue==month) { history += News(month,"$owner: исследование завершено");memory.research(month,owner) }
@@ -278,7 +304,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
         val active=products.filter{it.stage==3}.map{Triple(owner,productId(it.name),it)}+rivalProducts.filter{it.stage==3}.map{Triple(RIVAL,rivalId(it.name),it)}
         for((company,id,p) in active){
             val quality=productQuality(p,company)
-            val benchmark=active.filter{it.third.kind==p.kind&&memory.retailCount(it.second)>0&&(it.third.plan>0||it.third.stock>0||commerce.dealerStock(it.first,it.second)>0)}.maxOfOrNull{(who,_,q)->productQuality(q,who)}?:quality
+            val benchmark=active.filter{it.third.kind==p.kind&&memory.retailCount(it.second)>0&&(it.third.plan>0||it.third.stock>0||commerce.dealerStock(it.first,it.second)>0 || (it.first==owner && facilities.values.any{f->f.country!=home && commerce.exportStock(owner,it.second,f.country)>0}))}.maxOfOrNull{(who,_,q)->productQuality(q,who)}?:quality
             val estimate=if(company==owner)vehicleEstimate(p.name) else null
             val review=memory.evaluate(month,id,p.price,quality,benchmark,referencePrice,estimate?.scores(p.price,referencePrice))
             if(review!=null)history+=News(month,(estimate?.let{"${it.segment(p.price,referencePrice)} сегмент. "}?:"")+"$company: ${p.name} — экономные ${review.value}/100, энтузиасты ${review.enthusiast}/100. "+(if(p.price>referencePrice)"Цена выше ориентира рынка. " else "Доступная цена. ")+(if(quality<benchmark)"Уступает лидеру по качеству." else "Качество на уровне лидера."))
@@ -289,7 +315,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     }
     fun encode(): String {
         val p=Properties(); fun put(k:String,v:Any) { p.setProperty(k,v.toString()) }
-        put("version",12);put("facilities",facilities.size);facilities.values.forEachIndexed{i,f->val k="facility.$i.";put(k+"name",f.name);put(k+"kind",f.kind.name);put(k+"due",f.due)};put("lastAssembly",lastAssemblyOutput?:-1);put("lastRetail",lastRetail.size);lastRetail.entries.forEachIndexed{i,e->put("retail.$i.id",e.key);put("retail.$i.units",e.value)};put("dealerTarget",dealerPlan);put("lines",lines.size);lines.values.forEachIndexed{i,l->val k="l.$i.";put(k+"name",l.name);put(k+"role",l.role);put(k+"model",l.model);put(k+"due",l.due);put(k+"cost",l.unitCost);put(k+"price",l.price);put(k+"plan",l.plan);put(k+"sold",l.sold)};put("bodies",bodies.size);bodies.values.forEachIndexed{i,b->put("b.$i.name",b.name);put("b.$i.shape",b.shape.encode());put("b.$i.due",b.due)};put("progressive",progressive);put("startYear",startYear);put("rights",bodyRights.joinToString(","));put("salesHistory",monthlySales.joinToString(","));put("memory",memory.encode());put("rivalResearch",rivalResearchDue);put("commerce",commerce.encode());put("edition",edition.name);put("owner",owner);put("month",month);put("cash",cash);put("research",researchDue);put("first",first?:"");put("rival",rivalSold)
+        put("version",13);put("home",home.name);put("countrySales",countrySales.size);countrySales.entries.forEachIndexed{i,e->put("cs.$i.country",e.key.name);put("cs.$i.units",e.value)};put("facilities",facilities.size);facilities.values.forEachIndexed{i,f->val k="facility.$i.";put(k+"name",f.name);put(k+"kind",f.kind.name);put(k+"due",f.due);put(k+"country",f.country.name)};put("lastAssembly",lastAssemblyOutput?:-1);put("lastRetail",lastRetail.size);lastRetail.entries.forEachIndexed{i,e->put("retail.$i.id",e.key);put("retail.$i.units",e.value)};put("dealerTarget",dealerPlan);put("lines",lines.size);lines.values.forEachIndexed{i,l->val k="l.$i.";put(k+"name",l.name);put(k+"role",l.role);put(k+"model",l.model);put(k+"due",l.due);put(k+"cost",l.unitCost);put(k+"price",l.price);put(k+"plan",l.plan);put(k+"sold",l.sold)};put("bodies",bodies.size);bodies.values.forEachIndexed{i,b->put("b.$i.name",b.name);put("b.$i.shape",b.shape.encode());put("b.$i.due",b.due)};put("progressive",progressive);put("startYear",startYear);put("rights",bodyRights.joinToString(","));put("salesHistory",monthlySales.joinToString(","));put("memory",memory.encode());put("rivalResearch",rivalResearchDue);put("commerce",commerce.encode());put("edition",edition.name);put("owner",owner);put("month",month);put("cash",cash);put("research",researchDue);put("first",first?:"");put("rival",rivalSold)
         put("products",products.size); products.forEachIndexed { i,x -> val k="p.$i."; put(k+"name",x.name);put(k+"kind",x.kind);put(k+"models",x.models.joinToString(","));put(k+"price",x.price);put(k+"plan",x.plan);put(k+"due",x.due);put(k+"stage",x.stage);put(k+"stock",x.stock);put(k+"sold",x.sold);put(k+"last",x.lastSold);put(k+"body",bodyAssignments[x.name]?:"");put(k+"gear",runningGear[x.name]?.encode()?:"");roles(x.kind).forEach{r->put(k+"component.$r",componentSelection(x.name)[r]?:"")} }
         put("rivalProducts",rivalProducts.size); rivalProducts.forEachIndexed { i,x -> val k="r.$i."; put(k+"name",x.name);put(k+"kind",x.kind);put(k+"models",x.models.joinToString(","));put(k+"price",x.price);put(k+"plan",x.plan);put(k+"due",x.due);put(k+"stage",x.stage);put(k+"stock",x.stock);put(k+"sold",x.sold);put(k+"last",x.lastSold) }
         put("news",history.size);history.forEachIndexed { i,n -> put("n.$i.month",n.month);put("n.$i.text",n.text);put("n.$i.important",n.important) }
@@ -302,8 +328,8 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
             val p=Properties().apply { load(StringReader(text)) }
             fun get(k:String)=requireNotNull(p.getProperty(k))
             fun num(k:String)=get(k).toInt()
-            require(num("version") in 1..12 && get("edition")==edition.name)
-            val g=Game(edition,get("owner"),if(num("version")>=5)num("startYear") else 2000,if(num("version")>=6)get("progressive").toBooleanStrict() else false);g.month=num("month");g.commerce=g.opening(get("cash").toLong());g.researchDue=num("research");g.first=get("first").ifEmpty { null };g.rivalSold=get("rival").toLong()
+            require(num("version") in 1..13 && get("edition")==edition.name)
+            val g=Game(edition,get("owner"),if(num("version")>=5)num("startYear") else 2000,if(num("version")>=6)get("progressive").toBooleanStrict() else false,if(num("version")>=13)Country.valueOf(get("home")) else Country.LOCAL);g.month=num("month");g.commerce=g.opening(get("cash").toLong());g.researchDue=num("research");g.first=get("first").ifEmpty { null };g.rivalSold=get("rival").toLong()
             require(g.month>=0 && g.cash>=0 && g.researchDue>=-1 && g.rivalSold>=0)
             repeat(num("products").also { require(it>=0) }) { i -> val k="p.$i."; val x=Product(get(k+"name"),get(k+"kind"),get(k+"models").split(',').map { it.toInt() },num(k+"price"),num(k+"plan"),num(k+"due"),num(k+"stage"),num(k+"stock"),get(k+"sold").toLong(),num(k+"last"));g.parts(x.kind,x.models);require(x.stage in 0..3 && x.price in 1..1000000 && x.plan in 0..10000 && x.stock>=0 && x.sold>=0 && x.lastSold>=0 && g.products.none { it.name==x.name });g.products+=x }
             repeat(num("news").also { require(it>=0) }) { i -> val m=num("n.$i.month"); require(m in 0..g.month);g.history+=News(m,get("n.$i.text"),get("n.$i.important").toBooleanStrict()) }
@@ -325,12 +351,13 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
             }
             if(num("version")>=9)g.products.forEachIndexed{i,x->val s=get("p.$i.gear");if(s.isNotEmpty()){val gear=RunningGear.decode(s);g.designCost(x.kind,x.models,g.bodyAssignments[x.name],g.componentSelection(x.name),gear);g.runningGear[x.name]=gear}}
             if(num("version")>=12){
-                repeat(num("facilities").also{require(it>=0 && it<(Int.MAX_VALUE-1000)/1200)}){i->val k="facility.$i.";val f=Facility(get(k+"name"),FacilityKind.valueOf(get(k+"kind")),num(k+"due"));require(g.historical && f.name.isNotBlank() && f.name.length<=40 && f.name !in g.facilities && f.name !in listOf("Мастерская","Первый автосалон") && f.due>=f.kind.months && f.due.toLong()<=g.month.toLong()+f.kind.months);g.facilities[f.name]=f}
+                repeat(num("facilities").also{require(it>=0 && it<(Int.MAX_VALUE-1000)/1200)}){i->val k="facility.$i.";val f=Facility(get(k+"name"),FacilityKind.valueOf(get(k+"kind")),num(k+"due"),if(num("version")>=13)Country.valueOf(get(k+"country")) else g.home);require(g.historical && f.name.isNotBlank() && f.name.length<=40 && f.name !in g.facilities && f.name !in listOf("Мастерская","Первый автосалон") && f.due>=f.kind.months && f.due.toLong()<=g.month.toLong()+f.kind.months);require(f.country.available(g.month) && (f.country==g.home || g.home!=Country.LOCAL && f.country!=Country.LOCAL && f.kind==FacilityKind.DEALER));g.facilities[f.name]=f}
                 val produced=num("lastAssembly");require(produced in -1..g.capacity && (g.historical || produced==-1));g.lastAssemblyOutput=produced.takeIf{it>=0}
                 if(g.historical){val plant=g.commerce.plantInfo(g.owner);require(plant.capacity==g.capacity && plant.overhead==g.assemblyOverhead())}
             }
             if(num("version")>=10){g.dealerPlan=num("dealerTarget");require(g.dealerPlan in 0..g.dealerCapacity)}
-            if(num("version")>=11){val ids=g.marketRows().map{it.second}.toSet();repeat(num("lastRetail").also{require(it>=0)}){i->val id=get("retail.$i.id");val n=num("retail.$i.units");require(g.historical && id in ids && n>=0 && id !in g.lastRetail);g.lastRetail[id]=n};require(g.retailTotal<=g.demandAt())}
+            if(num("version")>=11){val ids=g.marketRows().map{it.second}.toSet();repeat(num("lastRetail").also{require(it>=0)}){i->val id=get("retail.$i.id");val n=num("retail.$i.units");require(g.historical && id in ids && n>=0 && id !in g.lastRetail);g.lastRetail[id]=n};require(g.retailTotal<=if(num("version")>=13)g.demandAt()+g.facilityProjects.filter{it.kind==FacilityKind.DEALER && it.country!=g.home && it.due<=g.month}.map{it.country}.distinct().sumOf{g.marketDemand(it)/3} else g.demandAt())}
+            if(num("version")>=13){repeat(num("countrySales").also{require(it>=0)}){i->val country=Country.valueOf(get("cs.$i.country"));val n=num("cs.$i.units");require(g.historical && country.available(g.month) && country !in g.countrySales && n in 0..g.marketCapacity(country));g.countrySales[country]=n};require(g.countrySales.values.sum()<=g.retailTotal)}
             return g
         }
     }
