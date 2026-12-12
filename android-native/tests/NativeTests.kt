@@ -35,4 +35,5 @@ fun main() {
     worldMarketTests()
     designViewportTests()
     learningTests()
+    historicalCatalogTests()
 }
