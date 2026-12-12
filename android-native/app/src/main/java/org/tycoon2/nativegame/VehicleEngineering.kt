@@ -28,12 +28,12 @@ data class VehicleEstimate(val mass:Int,val power:Int,val grip:Int,val ride:Int,
 }
 object VehicleEngineering {
     fun estimate(models:List<Int>,shape:BodyShape?,gear:RunningGear,extended:Boolean=false,custom:EngineDesign?=null,customTransmission:TransmissionDesign?=null):VehicleEstimate {
-        require(models.size==4 && models[0] in 0..1 && (if(extended)models[1] in 0..2 && models[2] in 0..5 && models[3] in 0..4 && HistoricalCatalog.compatible(models) else models.drop(1).all{it in 0..1}))
+        require(models.size==4 && models[0] in 0..(if(extended)7 else 1) && (if(extended)models[1] in 0..2 && models[2] in 0..5 && models[3] in 0..4 && HistoricalCatalog.compatible(models) else models.drop(1).all{it in 0..1}))
         val engine=if(extended)HistoricalCatalog.get("Двигатель",models[2]) else null
         val transmission=if(extended)HistoricalCatalog.get("Трансмиссия",models[3]) else null
-        val width=shape?.width?:if(models[1]==0)1690 else 1800
+        val width=shape?.width?:if(models[0]>=2)VehicleVisual.stock(models[0],models[1]).width else if(models[1]==0)1690 else 1800
         require(gear.tyre<2 || width>=1750 || (shape?.wings?:0)>=2){"Широкие шины не помещаются в арках"}
-        val mass=700+(shape?.mass?:if(models[0]==0)280 else 250)+models[1]*80+(custom?.massDelta?:engine?.massDelta?:models[2]*45)+(customTransmission?.massDelta?:transmission?.massDelta?:0)+gear.tyre*12+gear.suspension*8
+        val mass=700+(shape?.mass?:when(models[0]){0->280;1->250;else->VehicleVisual.stock(models[0],models[1]).mass})+models[1]*80+(custom?.massDelta?:engine?.massDelta?:models[2]*45)+(customTransmission?.massDelta?:transmission?.massDelta?:0)+gear.tyre*12+gear.suspension*8
         val power=custom?.power?:engine?.power?:if(models[2]==0)78 else 145
         val grip=(58+gear.tyre*12+gear.suspension*6-mass/150).coerceIn(0,100)
         val ride=(82-gear.tyre*7-gear.suspension*9+models[1]*8).coerceIn(0,100)

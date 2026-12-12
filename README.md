@@ -73,3 +73,5 @@ Core 0.26 — V8/V10/V12, усиленная платформа и трансм�
 Core 0.27 — турбодизель, ТНВД/Common Rail, Ванкель R2, v20. См. docs/ENGINE-ALTERNATIVE-0.27.md.
 
 Core 0.28 — конструктор трансмиссий, живые схемы автомобиля, сохранения v21. См. docs/TRANSMISSION-0.28.md.
+
+Core 0.29 — каталог кузовов, цвет/фары/спойлер, перенос сохранений, постоянная подпись через GitHub Secrets. См. docs/BODY-CATALOG-0.29.md и docs/ANDROID-UPDATES.md.

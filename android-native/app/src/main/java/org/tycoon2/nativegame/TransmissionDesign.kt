@@ -27,5 +27,15 @@ data class VehicleVisual(val shape:BodyShape,val gear:RunningGear){
     val clearance get()=listOf(180,155,125)[gear.suspension]
     val axleFront get()=(shape.length-shape.wheelbase)/2f
     val axleRear get()=axleFront+shape.wheelbase
-    companion object {fun stock(model:Int,platform:Int):BodyShape=if(model==0)BodyShape(0,4400,if(platform==0)1690 else 1800,1400,if(platform==2)2700 else 2550,0,4,0) else BodyShape(1,3900,1690,1450,2500,0,4,0)}
+    companion object {fun stock(model:Int,platform:Int):BodyShape=when(model){
+        0->BodyShape(0,4400,if(platform==0)1690 else 1800,1400,if(platform==2)2700 else 2550,0,4,0)
+        1->BodyShape(1,3900,1690,1450,2500,0,4,0)
+        2->BodyShape(2,4500,1800,1500,2700,0,4,0)
+        3->BodyShape(3,4200,if(platform==0)1720 else 1800,1280,if(platform==2)2700 else 2520,0,2,1)
+        4->BodyShape(4,4200,if(platform==0)1720 else 1800,1270,if(platform==2)2700 else 2520,0,2,0)
+        5->BodyShape(5,4600,1850,1800,2750,1,4,0)
+        6->BodyShape(6,4800,1850,1720,2800,1,2,0)
+        7->BodyShape(7,4600,1850,1840,2750,0,4,0)
+        else->error("Unknown body")
+    }}
 }

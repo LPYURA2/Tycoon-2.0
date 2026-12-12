@@ -3,6 +3,11 @@ on:
   push:
     branches: [feature/core-0.9-native-kotlin]
   workflow_dispatch:
+    inputs:
+      require_stable_signing:
+        description: Require permanent owner key (no disposable debug fallback)
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -22,9 +27,36 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER=$(command -v sdkmanager); fi
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Prepare stable owner signing key
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.TYCOON_ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.TYCOON_ANDROID_KEYSTORE_PASSWORD }}
+          REQUIRE_STABLE: ${{ inputs.require_stable_signing }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            if [ "$REQUIRE_STABLE" = true ]; then echo '::error::Configure the owner signing key first'; exit 1; fi
+            echo '::warning::No stable key configured; APK is a disposable debug build, not an update release.'
+            echo 'artifact_name=tycoon-disposable-debug-apks' >> "$GITHUB_OUTPUT"
+          else
+            test -n "$KEYSTORE_PASSWORD"
+            umask 077
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/tycoon-signing.p12"
+            echo "TYCOON_KEYSTORE_FILE=$RUNNER_TEMP/tycoon-signing.p12" >> "$GITHUB_ENV"
+            echo "TYCOON_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo 'artifact_name=tycoon-stable-signed-apks' >> "$GITHUB_OUTPUT"
+          fi
       - run: gradle -p android-native :app:testAutomotiveDebugUnitTest :app:assembleAutomotiveDebug :app:assembleTechnologyDebug
+      - name: Verify APK signer
+        run: |
+          for apk in android-native/app/build/outputs/apk/*/debug/*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
+          done
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/tycoon-signing.p12"
       - uses: actions/upload-artifact@v4
         with:
-          name: tycoon-native-apks
+          name: ${{ steps.signing.outputs.artifact_name }}
           path: android-native/app/build/outputs/apk/*/debug/*.apk
           if-no-files-found: error

@@ -5,7 +5,19 @@ plugins {
 android {
     namespace = "org.tycoon2.nativegame"
     compileSdk = 35
-    defaultConfig { minSdk = 24; targetSdk = 35; versionCode = 37; versionName = "0.28-native" }
+    defaultConfig { minSdk = 24; targetSdk = 35; versionCode = 38; versionName = "0.29-native" }
+    val stableStore = System.getenv("TYCOON_KEYSTORE_FILE")
+    val stablePassword = System.getenv("TYCOON_KEYSTORE_PASSWORD")
+    if (!stableStore.isNullOrBlank()) {
+        require(!stablePassword.isNullOrBlank()) { "Missing signing password" }
+        signingConfigs.getByName("debug").apply {
+            storeFile = file(stableStore)
+            storePassword = stablePassword
+            keyAlias = "tycoon"
+            keyPassword = stablePassword
+            storeType = "PKCS12"
+        }
+    }
     buildFeatures { buildConfig = true }
     flavorDimensions += "edition"
     productFlavors {
