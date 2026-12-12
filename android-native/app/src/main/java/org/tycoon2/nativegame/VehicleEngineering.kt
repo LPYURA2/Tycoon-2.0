@@ -10,7 +10,7 @@ data class RunningGear(val tyre:Int=0,val suspension:Int=0,val gearing:Int=1) {
 data class VehicleEstimate(val mass:Int,val power:Int,val grip:Int,val ride:Int,val braking:Int,val consumption:Int,val performance:Int,val practical:Int) {
     fun segment(price:Int,reference:Int):String=when {
         performance>=72 && grip>=75 -> "Спортивный"
-        ride>=78 && price.toLong()*100>=reference.toLong()*120 -> "Премиальный"
+        ride>=78 && performance>=60 && braking>=65 && price.toLong()*100>=reference.toLong()*120 -> "Премиальный"
         price<=reference && practical>=55 -> "Доступный"
         else -> "Семейный"
     }

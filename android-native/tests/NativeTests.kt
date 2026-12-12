@@ -29,4 +29,5 @@ fun main() {
     bodyTests()
     componentTests()
     engineeringTests()
+    auditTests()
 }

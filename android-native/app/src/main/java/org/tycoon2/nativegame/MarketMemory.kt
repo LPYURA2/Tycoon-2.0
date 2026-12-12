@@ -13,9 +13,9 @@ class MarketMemory(val completeHistory:Boolean=true) {
     val milestones get()=facts.toList()
     val reviews get()=ratings.toList()
     fun research(month:Int,company:String){if(facts.none{it.company==company&&it.stage=="research"})facts+=Milestone(month,company,"integration","research","industry")}
-    fun sold(month:Int,company:String,id:String,kind:String,units:Int,retailUnits:Int){
+    fun sold(month:Int,company:String,id:String,kind:String,units:Int,retailUnits:Int,technology:String="integration"){
         require(units>=0 && retailUnits in 0..units)
-        if(units>0 && facts.none{it.stage=="commercial"&&it.product==id})facts+=Milestone(month,company,"integration","commercial",kind,id)
+        if(units>0 && facts.none{it.stage=="commercial"&&it.product==id})facts+=Milestone(month,company,technology,"commercial",kind,id)
         if(retailUnits>0)retail[id]=Math.addExact(retail[id]?:0,retailUnits.toLong())
     }
     fun retailCount(id:String)=retail[id]?:0L
