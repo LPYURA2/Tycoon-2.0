@@ -1,0 +1,14 @@
+package org.tycoon2.nativegame
+
+fun engineExpansionTests(){
+    var passed=0
+    fun test(name:String,block:()->Unit){block();passed++;println("PASS engine expansion: $name")}
+    fun ready()=Game(Edition.automotive,"Player",1980,true,Country.LOCAL,true,true).apply{study("Двигатель",0);repeat(2){advance()}}
+    test("old encoding and unchanged I4"){val d=EngineDesign.decode("75,74,90,5500,2,0");check(d==EngineDesign()&&d.displacement==1308&&d.power==77&&EngineDesign.decode(d.encode())==d)}
+    test("I3 and I6 geometry"){val a=EngineDesign(bore=80,stroke=80,layout=EngineLayout.I3);val b=EngineDesign(layout=EngineLayout.I6);check(a.displacement in 1200..1210&&b.displacement in 1960..1970);for(d in listOf(a,b)){val v=EngineVisual(d);check(v.cylinders(0.0).size==d.layout.cylinders&&v.valveLabel=="${d.layout.cylinders*2}V");check(v.cylinders(125.0).all{it.piston in -1e-8..d.stroke+1e-8})}}
+    test("independent layout research"){val g=ready();val d=EngineDesign(bore=80,stroke=80,layout=EngineLayout.I3);check(runCatching{g.validateEngine(0,d)}.isFailure);g.studyTechnique(EngineTechnique.INLINE3);repeat(4){g.advance()};g.validateEngine(0,d);check(!g.techniqueReady(EngineTechnique.INLINE6));g.developEngine("Triple",0,d,2000,2);repeat(d.months){g.advance()};check(g.inventory("own:Triple")==2&&Game.decode(g.edition,g.encode()).componentLines==g.componentLines)}
+    test("turbo and dyno tradeoffs"){val a=EngineDesign(bore=85,stroke=85);val b=a.copy(turbo=true);check(b.power>a.power&&b.torque>a.torque&&b.reliability<a.reliability&&b.unitCost>a.unitCost);check(runCatching{b.copy(compression=110)}.isFailure);for(d in listOf(a,b)){val points=d.dyno();check(points.zipWithNext().all{(x,y)->x.rpm<y.rpm}&&kotlin.math.abs(points.last().power-d.power)<1e-8);check(points.all{kotlin.math.abs(it.power-it.torque*it.rpm/7023.5)<1e-8})}}
+    test("turbo research and vehicle integration"){val g=ready();repeat(34){g.advance()};g.study("Двигатель",2);g.studyTechnique(EngineTechnique.TURBO);repeat(7){g.advance()};val d=EngineDesign(bore=85,stroke=85,turbo=true);check(runCatching{g.validateEngine(0,d)}.isFailure);g.developEngine("Boost",2,d,3500,2);repeat(d.months){g.advance()};check(g.inventory("own:Boost")==2);check(g.estimateVehicle(listOf(0,0,2,0),null,RunningGear(),mapOf("Двигатель" to "Boost")).power==d.power);val h=Game.decode(g.edition,g.encode());check(h.componentLines==g.componentLines&&h.techniqueReady(EngineTechnique.TURBO))}
+    test("v16 migration"){val g=ready();g.developEngine("Old",0,EngineDesign(),1200,0);val p=java.util.Properties().apply{load(java.io.StringReader(g.encode()));setProperty("version","16");setProperty("l.0.engine","75,74,90,5500,2,0")};val h=Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString());check(h.componentLines==g.componentLines&&h.cash==g.cash)}
+    println("$passed/6 Engine expansion PASS")
+}
