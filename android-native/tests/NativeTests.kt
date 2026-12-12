@@ -51,4 +51,5 @@ fun main() {
     automakerTests()
     starterManufacturingTests()
     growthGuideTests()
+    seriesTests()
 }
