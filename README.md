@@ -22,3 +22,5 @@ Core 0.9.6: 55/55 Kotlin JVM-сценариев, 100/100 Python. APK 0.9.5 со�
 Core 0.9.8 — постепенное развитие каталога, 69/69 Kotlin и 100/100 Python. См. docs/PROGRESSION-0.9.8.md.
 
 Core 0.9.9 — конструктор кузова, 77/77 Kotlin, 100/100 Python. См. docs/BODY-0.9.9.md.
+
+Core 0.10 — независимое производство компонентов, 84/84 Kotlin, 100/100 Python. См. docs/COMPONENTS-0.10.md.

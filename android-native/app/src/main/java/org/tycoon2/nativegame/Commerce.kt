@@ -65,6 +65,14 @@ class Commerce {
         for((p,q) in inputs)stocks[company to p]=stock(company,p)-n*q
         wallets[company]=balance(company)-n.toLong()*cost;stocks[company to product]=nextStock;plants[company]=plant.copy(remaining=plant.remaining-n);return n
     }
+    /** Dedicated line capacity is allocated once by the campaign each month. */
+    internal fun produceComponent(company:String,product:String,plan:Int,cost:Int,capacity:Int,overhead:Long):Int {
+        require(makers[product]==company && plan>=0 && cost>0 && capacity>=0 && overhead>=0)
+        if(balance(company)<overhead)return 0
+        val n=minOf(plan,capacity,((balance(company)-overhead)/cost).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        val next=Math.addExact(stock(company,product),n)
+        debit(company,overhead+n.toLong()*cost);stocks[company to product]=next;return n
+    }
     fun retail(company:String,product:String,demand:Int,price:Int):Int {
         require(makers[product]==company && demand>=0 && price>0);val n=minOf(stock(company,product),demand);val cash=Math.addExact(balance(company),n.toLong()*price);stocks[company to product]=stock(company,product)-n;wallets[company]=cash;return n
     }

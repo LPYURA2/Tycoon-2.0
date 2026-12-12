@@ -27,4 +27,5 @@ fun main() {
     campaignTests()
     progressionTests()
     bodyTests()
+    componentTests()
 }
