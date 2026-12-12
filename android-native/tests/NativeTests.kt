@@ -26,4 +26,5 @@ fun main() {
     inboxTests()
     campaignTests()
     progressionTests()
+    bodyTests()
 }
