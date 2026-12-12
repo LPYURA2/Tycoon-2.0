@@ -22,7 +22,9 @@ data class TransmissionDesign(val type:TransmissionType=TransmissionType.MANUAL,
 }
 /** Live vehicle view geometry; separate from physical estimates. */
 data class VehicleVisual(val shape:BodyShape,val gear:RunningGear){
-    val wheelRadius get()=300+gear.tyre*12
+    val wheelRadius get()=300+gear.tyre*12+gear.rimSize*12
+    val rimRadius get()=wheelRadius*(.50f+gear.rimSize*.10f)
+    val spokes get()=listOf(4,5,8)[gear.rimStyle]
     val tyreWidth get()=155+gear.tyre*35
     val clearance get()=listOf(180,155,125)[gear.suspension]
     val axleFront get()=(shape.length-shape.wheelbase)/2f

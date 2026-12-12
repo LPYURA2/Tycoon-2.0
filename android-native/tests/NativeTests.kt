@@ -44,4 +44,5 @@ fun main() {
     alternativeEngineTests()
     transmissionTests()
     bodyCatalogTests()
+    exteriorTests()
 }
