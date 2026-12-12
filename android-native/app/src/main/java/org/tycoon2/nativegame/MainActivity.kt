@@ -108,6 +108,7 @@ class MainActivity : Activity() {
         for(p in g.projects.filter{it.stage==3})label(b,"${p.name}: завод ${p.stock} · автосалон ${g.showroom(p.name)} · продано за месяц ${p.lastSold}")
     }}
     private fun market() { form("Рынок и контракты"){b->val g=game!!
+        if(g.historical)button(b,"Обзор рынка"){marketOverview()}
         button(b,"Входящие предложения (${g.inbox().size})"){inbox()}
         button(b,"Закупить комплектующие"){buyParts()}
         button(b,"Предложить поставку комплектующих"){tradeForm(true,false)}
@@ -116,6 +117,14 @@ class MainActivity : Activity() {
         for((id,c) in g.contracts())label(b,"$id: ${c.offer.product}, ${c.state}, поставок ${c.delivered}/${c.periods}, пропуски ${c.sellerMisses}/${c.buyerMisses}")
         for((id,o) in g.offers())label(b,"$id: ${o.product}, ${o.quantity} шт., ${o.state}")
     } }
+    private fun marketOverview(){form("Обзор рынка"){b->val g=game!!
+        label(b,"Местный рынок · ${g.date} · потенциальный спрос ${g.demandAt()} машин/мес.")
+        if(!g.retailReportAvailable)label(b,"Нет данных последнего рыночного расчёта") else {
+            label(b,"Фактические розничные продажи: ${g.retailTotal} из ${g.demandAt()}")
+            for(p in g.projects.filter{it.stage==3})label(b,"${g.owner} · ${p.name} · текущая цена ${p.price} · розница ${g.retailLast(p.name)}")
+            for(p in g.rivalProjects.filter{it.stage==3})label(b,"${Game.RIVAL} · ${p.name} · текущая цена ${p.price} · розница ${g.retailLast(p.name,true)}")
+        };label(b,"Оптовые поставки не входят в розничный отчёт.")
+    }}
     private fun inbox(){form("Входящие предложения"){b->val g=game!!;if(g.inbox().isEmpty())label(b,"Нет новых предложений");for((id,c) in g.inbox()){val o=c.offer;label(b,"${c.proposer}: ${if(o.buyer==g.owner)"Поставка" else "Покупка"} ${o.product}\n${o.quantity} шт. × ${o.price} у.е. / месяц, ${c.periods} мес.");button(b,"Принять"){change{g.answerIncoming(id,true)}};button(b,"Отклонить"){change{g.answerIncoming(id,false)}}}}}
     private fun choose(b:LinearLayout,values:List<String>):Spinner=Spinner(this).apply { adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,values);b.addView(this) }
     private fun buyParts(){form("Закупка"){b->val g=game!!;val catalog=g.catalog();for((id,price,stock) in catalog)label(b,"$id: $price, у поставщика $stock, у вас ${g.inventory(id)}")

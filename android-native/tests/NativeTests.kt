@@ -30,4 +30,5 @@ fun main() {
     componentTests()
     engineeringTests()
     auditTests()
+    competitiveTests()
 }
