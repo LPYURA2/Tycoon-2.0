@@ -93,6 +93,22 @@ class Commerce {
         for((p,q) in inputs)stocks[company to p]=stock(company,p)-n*q
         wallets[company]=balance(company)-n.toLong()*cost;stocks[company to product]=nextStock;plants[company]=plant.copy(remaining=plant.remaining-n);return n
     }
+    /** Integrated workshop: use paid stock first, make missing licensed parts within this batch.
+     * Manufacturing costs are paid only for missing parts; nothing is added to a supplier's wallet.
+     * No separate parts inventory is created: intermediate parts are consumed in the same batch. */
+    internal fun produceIntegrated(company:String,product:String,plan:Int,cost:Int,inputs:Map<String,Int>,licensed:Map<String,Int>):Int {
+        require(makers[product]==company && plan>=0 && cost>0 && inputs.all{(p,n)->p in makers && p!=product && n>0})
+        require(licensed.all{(p,c)->p in inputs && c>0})
+        val plant=plants.getValue(company)
+        var upper=minOf(plan,plant.remaining,Int.MAX_VALUE-stock(company,product))
+        for((p,q) in inputs)if(p !in licensed)upper=minOf(upper,stock(company,p)/q)
+        fun bill(n:Int):Long=n.toLong()*cost+licensed.entries.sumOf{(p,c)->(n.toLong()*inputs.getValue(p)-stock(company,p)).coerceAtLeast(0)*c}
+        var low=0;var high=upper
+        while(low<high){val mid=low+((high.toLong()-low+1)/2).toInt();if(bill(mid)<=balance(company))low=mid else high=mid-1}
+        val n=low;val charge=bill(n);val nextStock=Math.addExact(stock(company,product),n)
+        for((p,q) in inputs){val consumed=minOf(stock(company,p).toLong(),n.toLong()*q).toInt();stocks[company to p]=stock(company,p)-consumed}
+        debit(company,charge);stocks[company to product]=nextStock;plants[company]=plant.copy(remaining=plant.remaining-n);return n
+    }
     /** Regional warehouse transfers use the same physical ledger, never a copy. */
     internal fun withdraw(company:String,product:String,n:Int){require(product in makers && n>0 && stock(company,product)>=n);stocks[company to product]=stock(company,product)-n}
     internal fun deposit(company:String,product:String,n:Int){require(company in wallets && product in makers && n>0);stocks[company to product]=Math.addExact(stock(company,product),n)}
