@@ -46,4 +46,5 @@ fun main() {
     bodyCatalogTests()
     exteriorTests()
     industrialTests()
+    logisticsTests()
 }

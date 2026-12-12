@@ -131,6 +131,41 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
         require(extendedCatalog && products.any{it.name==model} && (site==null||assemblySites.any{it.name==site}))
         if(site==null)plantAssignments.remove(model) else plantAssignments[model]=site
     }
+    var regionalLogistics=false;private set
+    private val regionalStock=linkedMapOf<Pair<String,String>,Int>()
+    private val shipments=mutableListOf<PlantShipment>()
+    val inTransit get()=shipments.toList()
+    fun enableRegionalLogistics(){require(extendedCatalog && historical);regionalLogistics=true}
+    fun logisticsGoods()=(catalog().map{it.first}+componentLines.filter{it.due<=month}.map{it.id}+products.filter{it.stage==3}.map{productId(it.name)}).distinct()
+    fun siteInventory(site:String,id:String):Int {
+        require(assemblySites.any{it.name==site});return if(site=="Мастерская")inventory(id) else regionalStock[site to id]?:0
+    }
+    fun route(from:String,to:String):Pair<Int,Int>{
+        val a=assemblySites.first{it.name==from};val b=assemblySites.first{it.name==to};require(from!=to)
+        return (if(a.country.continent==b.country.continent)1 else 2) to b.country.freightFrom(a.country)
+    }
+    private fun syncStock(id:String){products.firstOrNull{productId(it.name)==id}?.let{it.stock=inventory(id)}}
+    fun dispatch(from:String,to:String,id:String,n:Int){
+        require(regionalLogistics && id in logisticsGoods() && n>0 && siteInventory(from,id)>=n)
+        val (duration,cost)=route(from,to);val due=Math.addExact(month,duration);val total=n.toLong()*cost
+        require(cash>=total && siteInventory(to,id).toLong()+shipments.filter{it.to==to&&it.id==id}.sumOf{it.quantity.toLong()}+n<=Int.MAX_VALUE)
+        if(from=="Мастерская")commerce.withdraw(owner,id,n) else regionalStock[from to id]=siteInventory(from,id)-n
+        commerce.debit(owner,total);shipments+=PlantShipment(from,to,id,n,due);syncStock(id)
+    }
+    private fun receiveShipments(){
+        for(s in shipments.filter{it.due<=month}){
+            if(siteInventory(s.to,s.id).toLong()+s.quantity>Int.MAX_VALUE)continue
+            if(s.to=="Мастерская")commerce.deposit(owner,s.id,s.quantity) else regionalStock[s.to to s.id]=siteInventory(s.to,s.id)+s.quantity
+            shipments.remove(s);syncStock(s.id)
+        }
+    }
+    private fun assembleAtRegionalSite(p:Product,site:Facility,target:Int):Int {
+        val id=productId(p.name);val inputs=roles(p.kind).zip(p.models).map{(r,m)->componentSelection(p.name)[r]?.let{lines.getValue(it).id}?:partId(r,m)}
+        val n=minOf(target,inputs.minOf{siteInventory(site.name,it)},Int.MAX_VALUE-siteInventory(site.name,id))
+        val made=commerce.assembleRegional(owner,id,n,assemblyCost+(bodyFor(p.name)?.shape?.extraCost?:0)+(runningGear[p.name]?.extraCost?:0))
+        for(part in inputs)regionalStock[site.name to part]=siteInventory(site.name,part)-made
+        regionalStock[site.name to id]=siteInventory(site.name,id)+made;return made
+    }
     private fun siteExtraCost(site:Facility)=if(site.country==home)0 else site.country.freightFrom(home)-100
     private fun manufactureAtSites(p:Product):Int {
         var total=0
@@ -138,7 +173,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
             if(assignedSite(p.name)?.let{it!=site.name}==true)continue
             val room=siteCapacity(site.name)-plantOutput.getValue(site.name)
             val target=minOf(room,p.plan-total);if(target<=0)continue
-            val n=manufacture(p,owner,productId(p.name),target,siteExtraCost(site))
+            val n=if(regionalLogistics && site.name!="Мастерская")assembleAtRegionalSite(p,site,target) else manufacture(p,owner,productId(p.name),target,siteExtraCost(site))
             plantOutput[site.name]=plantOutput.getValue(site.name)+n;total+=n
         }
         return total
@@ -358,6 +393,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     private fun recordFirst(who: String) { if(first==null) { first=who; history += News(month,if(historical)"$who: первая продажа в текущей кампании" else "$who: первое коммерческое внедрение технологии интеграции",true) } }
     fun advance(): List<News> {
         val start = history.size; month++
+        if(regionalLogistics)receiveShipments()
         if(historical && home!=Country.LOCAL){if(month==129)history+=News(month,"ФРГ: переход к объединённой Германии. Имущество сохранено.");if(month==144)history+=News(month,"После распада СССР: российский рынок меняет условия, открыт отдельный рынок Украины.")}
         if(historical && progressive)for(r in roles("Автомобиль"))for(m in modelIds(r))if(availableFrom(r,m)==month)history+=News(month,"$SUPPLIER: новая позиция в каталоге — $r, ${partLabel(r,m)}")
         for(b in bodies.values)if(b.due==month)history+=News(month,"$owner: кузов ${b.name} готов к использованию")
@@ -399,7 +435,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     }
     fun encode(): String {
         val p=Properties(); fun put(k:String,v:Any) { p.setProperty(k,v.toString()) }
-        put("version",if(extendedCatalog)24 else 14);if(extendedCatalog){put("techniques",techniques.size);techniques.entries.forEachIndexed{i,e->put("tech.$i.id",e.key.name);put("tech.$i.due",e.value)}};if(extendedCatalog){put("plantAssignments",plantAssignments.size);plantAssignments.entries.forEachIndexed{i,e->put("pa.$i.model",e.key);put("pa.$i.site",e.value)};put("plantOutput",plantOutput.size);plantOutput.entries.forEachIndexed{i,e->put("po.$i.site",e.key);put("po.$i.units",e.value)}};put("starterChoice",starterChoice);put("studies",studies.size);studies.entries.forEachIndexed{i,e->put("study.$i.role",e.key.first);put("study.$i.model",e.key.second);put("study.$i.due",e.value)};put("home",home.name);put("countrySales",countrySales.size);countrySales.entries.forEachIndexed{i,e->put("cs.$i.country",e.key.name);put("cs.$i.units",e.value)};put("facilities",facilities.size);facilities.values.forEachIndexed{i,f->val k="facility.$i.";put(k+"name",f.name);put(k+"kind",f.kind.name);put(k+"due",f.due);put(k+"country",f.country.name)};put("lastAssembly",lastAssemblyOutput?:-1);put("lastRetail",lastRetail.size);lastRetail.entries.forEachIndexed{i,e->put("retail.$i.id",e.key);put("retail.$i.units",e.value)};put("dealerTarget",dealerPlan);put("lines",lines.size);lines.values.forEachIndexed{i,l->val k="l.$i.";put(k+"name",l.name);put(k+"role",l.role);put(k+"model",l.model);put(k+"due",l.due);put(k+"cost",l.unitCost);put(k+"price",l.price);put(k+"plan",l.plan);put(k+"sold",l.sold);if(extendedCatalog){put(k+"engine",l.engine?.encode()?:"");put(k+"transmission",l.transmission?.encode()?:"")}};put("bodies",bodies.size);bodies.values.forEachIndexed{i,b->put("b.$i.name",b.name);put("b.$i.shape",b.shape.encode());put("b.$i.due",b.due)};put("progressive",progressive);put("startYear",startYear);put("rights",bodyRights.joinToString(","));put("salesHistory",monthlySales.joinToString(","));put("memory",memory.encode());put("rivalResearch",rivalResearchDue);put("commerce",commerce.encode());put("edition",edition.name);put("owner",owner);put("month",month);put("cash",cash);put("research",researchDue);put("first",first?:"");put("rival",rivalSold)
+        put("version",if(extendedCatalog)25 else 14);if(extendedCatalog){put("techniques",techniques.size);techniques.entries.forEachIndexed{i,e->put("tech.$i.id",e.key.name);put("tech.$i.due",e.value)}};if(extendedCatalog){put("plantAssignments",plantAssignments.size);plantAssignments.entries.forEachIndexed{i,e->put("pa.$i.model",e.key);put("pa.$i.site",e.value)};put("plantOutput",plantOutput.size);plantOutput.entries.forEachIndexed{i,e->put("po.$i.site",e.key);put("po.$i.units",e.value)}};if(extendedCatalog){put("regional",regionalLogistics);val stocks=regionalStock.filterValues{it>0};put("regionStocks",stocks.size);stocks.entries.forEachIndexed{i,e->put("rs.$i.site",e.key.first);put("rs.$i.id",e.key.second);put("rs.$i.n",e.value)};put("shipments",shipments.size);shipments.forEachIndexed{i,x->put("sh.$i.from",x.from);put("sh.$i.to",x.to);put("sh.$i.id",x.id);put("sh.$i.n",x.quantity);put("sh.$i.due",x.due)}};put("starterChoice",starterChoice);put("studies",studies.size);studies.entries.forEachIndexed{i,e->put("study.$i.role",e.key.first);put("study.$i.model",e.key.second);put("study.$i.due",e.value)};put("home",home.name);put("countrySales",countrySales.size);countrySales.entries.forEachIndexed{i,e->put("cs.$i.country",e.key.name);put("cs.$i.units",e.value)};put("facilities",facilities.size);facilities.values.forEachIndexed{i,f->val k="facility.$i.";put(k+"name",f.name);put(k+"kind",f.kind.name);put(k+"due",f.due);put(k+"country",f.country.name)};put("lastAssembly",lastAssemblyOutput?:-1);put("lastRetail",lastRetail.size);lastRetail.entries.forEachIndexed{i,e->put("retail.$i.id",e.key);put("retail.$i.units",e.value)};put("dealerTarget",dealerPlan);put("lines",lines.size);lines.values.forEachIndexed{i,l->val k="l.$i.";put(k+"name",l.name);put(k+"role",l.role);put(k+"model",l.model);put(k+"due",l.due);put(k+"cost",l.unitCost);put(k+"price",l.price);put(k+"plan",l.plan);put(k+"sold",l.sold);if(extendedCatalog){put(k+"engine",l.engine?.encode()?:"");put(k+"transmission",l.transmission?.encode()?:"")}};put("bodies",bodies.size);bodies.values.forEachIndexed{i,b->put("b.$i.name",b.name);put("b.$i.shape",b.shape.encode());put("b.$i.due",b.due)};put("progressive",progressive);put("startYear",startYear);put("rights",bodyRights.joinToString(","));put("salesHistory",monthlySales.joinToString(","));put("memory",memory.encode());put("rivalResearch",rivalResearchDue);put("commerce",commerce.encode());put("edition",edition.name);put("owner",owner);put("month",month);put("cash",cash);put("research",researchDue);put("first",first?:"");put("rival",rivalSold)
         put("products",products.size); products.forEachIndexed { i,x -> val k="p.$i."; put(k+"name",x.name);put(k+"kind",x.kind);put(k+"models",x.models.joinToString(","));put(k+"price",x.price);put(k+"plan",x.plan);put(k+"due",x.due);put(k+"stage",x.stage);put(k+"stock",x.stock);put(k+"sold",x.sold);put(k+"last",x.lastSold);put(k+"body",bodyAssignments[x.name]?:"");put(k+"gear",runningGear[x.name]?.encode()?:"");roles(x.kind).forEach{r->put(k+"component.$r",componentSelection(x.name)[r]?:"")} }
         put("rivalProducts",rivalProducts.size); rivalProducts.forEachIndexed { i,x -> val k="r.$i."; put(k+"name",x.name);put(k+"kind",x.kind);put(k+"models",x.models.joinToString(","));put(k+"price",x.price);put(k+"plan",x.plan);put(k+"due",x.due);put(k+"stage",x.stage);put(k+"stock",x.stock);put(k+"sold",x.sold);put(k+"last",x.lastSold) }
         put("news",history.size);history.forEachIndexed { i,n -> put("n.$i.month",n.month);put("n.$i.text",n.text);put("n.$i.important",n.important) }
@@ -412,7 +448,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
             val p=Properties().apply { load(StringReader(text)) }
             fun get(k:String)=requireNotNull(p.getProperty(k))
             fun num(k:String)=get(k).toInt()
-            require(num("version") in 1..24 && get("edition")==edition.name)
+            require(num("version") in 1..25 && get("edition")==edition.name)
             val g=Game(edition,get("owner"),if(num("version")>=5)num("startYear") else 2000,if(num("version")>=6)get("progressive").toBooleanStrict() else false,if(num("version")>=13)Country.valueOf(get("home")) else Country.LOCAL,if(num("version")>=14)get("starterChoice").toBooleanStrict() else false,num("version")>=15);g.month=num("month");g.commerce=g.opening(get("cash").toLong());g.researchDue=num("research");g.first=get("first").ifEmpty { null };g.rivalSold=get("rival").toLong()
             require(g.month>=0 && g.cash>=0 && g.researchDue>=-1 && g.rivalSold>=0)
             repeat(num("products").also { require(it>=0) }) { i -> val k="p.$i."; val x=Product(get(k+"name"),get(k+"kind"),get(k+"models").split(',').map { it.toInt() },num(k+"price"),num(k+"plan"),num(k+"due"),num(k+"stage"),num(k+"stock"),get(k+"sold").toLong(),num(k+"last"));g.parts(x.kind,x.models);require(!g.extendedCatalog||HistoricalCatalog.compatible(x.models));require(!g.extendedCatalog || g.roles(x.kind).zip(x.models).all{(r,m)->m in g.availableModels(r)});require(x.stage in 0..3 && x.price in 1..1000000 && x.plan in 0..10000 && x.stock>=0 && x.sold>=0 && x.lastSold>=0 && g.products.none { it.name==x.name });g.products+=x }
@@ -445,6 +481,12 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
                 repeat(num("plantAssignments").also{require(it in 0..g.products.size)}){i->val model=get("pa.$i.model");require(model !in g.plantAssignments);g.assignSite(model,get("pa.$i.site"))}
                 repeat(num("plantOutput").also{require(it in 0..g.assemblySites.size)}){i->val site=get("po.$i.site");val n=num("po.$i.units");require(site !in g.plantOutput && g.assemblySites.any{it.name==site} && n in 0..g.siteCapacity(site));g.plantOutput[site]=n}
                 require(g.plantOutput.isEmpty() || (g.plantOutput.size==g.assemblySites.size && g.plantOutput.values.sum()==g.lastAssemblyOutput))
+            }
+            if(num("version")>=25){
+                g.regionalLogistics=get("regional").toBooleanStrict();require(!g.regionalLogistics||g.historical)
+                val goods=g.logisticsGoods().toSet();val sites=g.assemblySites.map{it.name}.toSet()
+                repeat(num("regionStocks").also{require(it>=0 && (g.regionalLogistics||it==0))}){i->val site=get("rs.$i.site");val id=get("rs.$i.id");val n=num("rs.$i.n");require(site in sites && site!="Мастерская" && id in goods && n>0 && (site to id) !in g.regionalStock);g.regionalStock[site to id]=n}
+                repeat(num("shipments").also{require(it>=0 && (g.regionalLogistics||it==0))}){i->val a=get("sh.$i.from");val b=get("sh.$i.to");val id=get("sh.$i.id");val n=num("sh.$i.n");val due=num("sh.$i.due");require(a in sites && b in sites && a!=b && id in goods && n>0 && due>=0 && due.toLong()<=g.month.toLong()+g.route(a,b).first);g.shipments+=PlantShipment(a,b,id,n,due)}
             }
             if(num("version")>=10){g.dealerPlan=num("dealerTarget");require(g.dealerPlan in 0..g.dealerCapacity)}
             if(num("version")>=11){val ids=g.marketRows().map{it.second}.toSet();repeat(num("lastRetail").also{require(it>=0)}){i->val id=get("retail.$i.id");val n=num("retail.$i.units");require(g.historical && id in ids && n>=0 && id !in g.lastRetail);g.lastRetail[id]=n};require(g.retailTotal<=if(num("version")>=13)g.demandAt()+g.facilityProjects.filter{it.kind==FacilityKind.DEALER && it.country!=g.home && it.due<=g.month}.map{it.country}.distinct().sumOf{g.marketDemand(it)/3} else g.demandAt())}

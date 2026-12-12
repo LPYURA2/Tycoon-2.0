@@ -81,6 +81,14 @@ class Commerce {
         for((p,q) in inputs)stocks[company to p]=stock(company,p)-n*q
         wallets[company]=balance(company)-n.toLong()*cost;stocks[company to product]=nextStock;plants[company]=plant.copy(remaining=plant.remaining-n);return n
     }
+    /** Regional warehouse transfers use the same physical ledger, never a copy. */
+    internal fun withdraw(company:String,product:String,n:Int){require(product in makers && n>0 && stock(company,product)>=n);stocks[company to product]=stock(company,product)-n}
+    internal fun deposit(company:String,product:String,n:Int){require(company in wallets && product in makers && n>0);stocks[company to product]=Math.addExact(stock(company,product),n)}
+    internal fun assembleRegional(company:String,product:String,plan:Int,cost:Int):Int {
+        require(makers[product]==company && plan>=0 && cost>0)
+        val p=plants.getValue(company);val n=minOf(plan,p.remaining,(balance(company)/cost).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        debit(company,n.toLong()*cost);plants[company]=p.copy(remaining=p.remaining-n);return n
+    }
     /** Dedicated line capacity is allocated once by the campaign each month. */
     internal fun produceComponent(company:String,product:String,plan:Int,cost:Int,capacity:Int,overhead:Long):Int {
         require(makers[product]==company && plan>=0 && cost>0 && capacity>=0 && overhead>=0)

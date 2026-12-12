@@ -5,3 +5,6 @@ enum class FacilityKind(val title:String,val units:Int,val investment:Long,val m
     ASSEMBLY("Сборочный завод",20,50000,4,1200), DEALER("Автосалон",20,20000,2,300)
 }
 data class Facility(val name:String,val kind:FacilityKind,val due:Int,val country:Country=Country.LOCAL)
+
+/** Physical cargo, removed from origin until delivery. */
+data class PlantShipment(val from:String,val to:String,val id:String,val quantity:Int,val due:Int)
