@@ -8,6 +8,7 @@
     <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <LinearLayout android:orientation="vertical" android:background="@color/game_surface" android:padding="10dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent">
             <TextView android:text="Продажи" android:textStyle="bold" android:textSize="17sp" android:textColor="@color/game_ink" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+            <org.tycoon2.nativegame.SalesGraph android:id="@+id/sales_graph" android:layout_width="match_parent" android:layout_height="72dp" android:contentDescription="Продажи по месяцам"/>
             <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"><TextView android:id="@+id/sales" android:textColor="@color/game_muted" android:lineSpacingExtra="4dp" android:paddingTop="8dp" android:layout_width="match_parent" android:layout_height="wrap_content"/></ScrollView>
         </LinearLayout>
         <FrameLayout android:layout_width="0dp" android:layout_weight="3" android:layout_height="match_parent">

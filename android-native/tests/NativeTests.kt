@@ -24,4 +24,5 @@ fun main() {
     rivalTests()
     marketTests()
     inboxTests()
+    campaignTests()
 }

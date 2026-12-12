@@ -15,3 +15,6 @@ Core 0.9.6: 55/55 Kotlin JVM-сценариев, 100/100 Python. APK 0.9.5 со�
 Поколения, исторический реестр и редакционные оценки: docs/MARKET-0.9.5.md.
 
 Новый игровой интерфейс и входящие договоры: docs/INTERFACE-0.9.6.md.
+
+## Приоритет Core 0.9.7
+Сначала завершить Automotive Empire, потом Technology Empire. См. docs/AUTOMOTIVE-0.9.7.md и HANDOFF.md. 62/62 Kotlin, 100/100 Python локально.

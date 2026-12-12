@@ -14,8 +14,8 @@ class GameClock {
         if(elapsed>=monthMillis){elapsed-=monthMillis;return true}
         return false
     }
-    fun day(month:Int):Int {
-        val year=2000+month/12
+    fun day(month:Int,startYear:Int=2000):Int {
+        val year=startYear+month/12
         val days=when(month%12){1->if(year%4==0 && (year%100!=0 || year%400==0))29 else 28;3,5,8,10->30;else->31}
         return 1+(elapsed*days/monthMillis).toInt()
     }

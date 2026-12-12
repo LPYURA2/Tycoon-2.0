@@ -13,6 +13,7 @@ class Commerce {
     private val contracts=linkedMapOf<String,Contract>()
     private val listings=linkedMapOf<String,Int>()
     var month=0; private set
+    fun pay(from:String,to:String,amount:Long){require(from!=to && amount>0 && balance(from)>=amount);val next=Math.addExact(balance(to),amount);wallets[from]=balance(from)-amount;wallets[to]=next}
     fun balance(company:String)=wallets.getValue(company)
     fun stock(company:String,product:String)=stocks[company to product] ?: 0
     fun offerState(id:String)=offers.getValue(id)
