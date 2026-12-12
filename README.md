@@ -18,3 +18,5 @@ Core 0.9.6: 55/55 Kotlin JVM-сценариев, 100/100 Python. APK 0.9.5 со�
 
 ## Приоритет Core 0.9.7
 Сначала завершить Automotive Empire, потом Technology Empire. См. docs/AUTOMOTIVE-0.9.7.md и HANDOFF.md. 62/62 Kotlin, 100/100 Python локально.
+
+Core 0.9.8 — постепенное развитие каталога, 69/69 Kotlin и 100/100 Python. См. docs/PROGRESSION-0.9.8.md.

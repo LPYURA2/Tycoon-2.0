@@ -25,4 +25,5 @@ fun main() {
     marketTests()
     inboxTests()
     campaignTests()
+    progressionTests()
 }
