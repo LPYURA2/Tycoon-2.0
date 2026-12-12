@@ -53,4 +53,5 @@ fun main() {
     growthGuideTests()
     seriesTests()
     licensedStartTests()
+    customerMarketTests()
 }
