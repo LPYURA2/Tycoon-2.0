@@ -16,6 +16,19 @@ Core 0.9.6: 55/55 Kotlin JVM-сценариев, 100/100 Python. APK 0.9.5 со�
 
 Новый игровой интерфейс и входящие договоры: docs/INTERFACE-0.9.6.md.
 
+
+## Design D0.2 (архивная контрольная точка)
+См. docs/DESIGN-D0.2.md, HANDOFF.md и DESIGN-CHECKPOINT.txt. Код Core 0.9.6 не менялся, APK 0.9.6 собраны. Figma: 19 экранов/состояний, ещё не перенесены в игру.
+
+
+## Design D0.3 (локальная сводка)
+29 экранов Figma. 10 новых экранов, уточнены старт и права на кузов. Код 0.9.6 неизменён, APK обеих игр собраны ранее. Документ: docs/DESIGN-D0.3.md. Актуальный коммит документации GitHub: 125fe6e4c4cfb978d1e75cf18422309eaa4c161e.
+
+## Design D0.4
+35 экранов Figma; глобальные рынки и автоспорт. См. docs/DESIGN-D0.4.md и актуальный HANDOFF.md.
+
+Актуальный дизайн D0.5 — docs/DESIGN-D0.5.md; 41 экран Figma. Следующий блок — Technology Empire, затем интеграция в Kotlin.
+
 ## Приоритет Core 0.9.7
 Сначала завершить Automotive Empire, потом Technology Empire. См. docs/AUTOMOTIVE-0.9.7.md и HANDOFF.md. 62/62 Kotlin, 100/100 Python локально.
 
@@ -36,3 +49,5 @@ Core 0.14 — сеть предприятий и иконка Figma, 118/118 Kot
 Core 0.15 — география и международный сбыт, 125/125 Kotlin, 100/100 Python. См. docs/GEOGRAPHY-0.15.md.
 
 Core 0.16 — исправление интерфейса после проверки владельцем на планшете; 130/130 Kotlin, 100/100 Python. См. docs/UI-0.16.md.
+
+Core 0.17 — оригинальные графические ресурсы и перенос UI. См. docs/UI-0.17.md и assets/figma-resources/PROVENANCE.md.
