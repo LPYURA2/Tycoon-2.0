@@ -1,3 +1,6 @@
+# Core 0.28
+МКПП/АКПП/CVT/DCT, живой конструктор, v21. 187/187 Kotlin, 100/100 Python локально. Android CI отдельно.
+
 # Core 0.27
 Дизель, Common Rail, R2, v20. 180/180 Kotlin, 100/100 Python локально. Android CI отдельно.
 

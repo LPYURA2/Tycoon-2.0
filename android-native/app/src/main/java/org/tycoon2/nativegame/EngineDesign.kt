@@ -18,7 +18,9 @@ enum class EngineTechnique(val title:String,val cost:Long,val months:Int,val ear
     VVT("VVT · изменение фаз газораспределения",10000,6,96),
     BOOST_CONTROL("Регулирование давления наддува",6500,4,36),
     V8("V8 · восемь цилиндров",11000,6,12), V10("V10 · десять цилиндров",15000,7,24), V12("V12 · двенадцать цилиндров",18000,8,24),
-    DIESEL("Дизель · механический впрыск",10000,6,0), COMMON_RAIL("Common Rail",15000,7,204), WANKEL("Роторный двигатель Ванкеля",14000,7,0);
+    DIESEL("Дизель · механический впрыск",10000,6,0), COMMON_RAIL("Common Rail",15000,7,204), WANKEL("Роторный двигатель Ванкеля",14000,7,0),
+    AUTO_GEAR("Гидромеханическая АКПП",7000,5,0), CVT_GEAR("Вариатор CVT",11000,6,48), DCT_GEAR("Двойное сцепление DCT",15000,7,276);
+    val role get()=if(ordinal>=18)"Трансмиссия" else "Двигатель"
     val prerequisite get():EngineTechnique?=when(this){VVT->DOHC;BOOST_CONTROL->TURBO;COMMON_RAIL->DIESEL;else->null}
 }
 /** An immutable design of a compatible engine, in millimetres. */

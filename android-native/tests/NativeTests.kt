@@ -42,4 +42,5 @@ fun main() {
     engineValveTests()
     heavyEngineTests()
     alternativeEngineTests()
+    transmissionTests()
 }
