@@ -52,4 +52,5 @@ fun main() {
     starterManufacturingTests()
     growthGuideTests()
     seriesTests()
+    licensedStartTests()
 }
