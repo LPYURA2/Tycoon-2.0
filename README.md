@@ -30,3 +30,5 @@ Core 0.11 — инженерные характеристики и позици�
 Core 0.12 — критический разбор, спрос и дилерские запасы. 100/100 Kotlin, 100/100 Python. См. docs/AUDIT-0.12.md.
 
 Core 0.13 — конкурентный рынок, 110/110 Kotlin, 100/100 Python. См. docs/COMPETITIVE-0.13.md.
+
+Core 0.14 — сеть предприятий и иконка Figma, 118/118 Kotlin, 100/100 Python. См. docs/FACILITIES-0.14.md. Актуальный локальный тест: `kotlinc $(find android-native/app/src/main/java -name '*.kt' ! -name MainActivity.kt) android-native/tests/*.kt -include-runtime -d native-tests.jar && java -jar native-tests.jar`.

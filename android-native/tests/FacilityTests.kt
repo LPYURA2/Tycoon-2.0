@@ -1,0 +1,16 @@
+package org.tycoon2.nativegame
+
+fun facilityTests(){
+    var passed=0
+    fun test(name:String,block:()->Unit){block();passed++;println("PASS facilities: $name")}
+    fun game()=Game(Edition.automotive,"Player",1980)
+    test("construction paid once and delayed"){val g=game();g.buildFacility("Plant",FacilityKind.ASSEMBLY);check(g.cash==100000L&&g.capacity==10);repeat(3){g.advance();check(g.capacity==10)};g.advance();check(g.capacity==30&&g.cash==100000L-4*800-1200&&g.news.count{it.text.contains("Plant введён")}==1)}
+    test("duplicate and unaffordable builds atomic"){val g=game();g.buildFacility("Plant",FacilityKind.ASSEMBLY);val cash=g.cash;check(runCatching{g.buildFacility("Plant",FacilityKind.DEALER)}.isFailure&&g.cash==cash);g.buildFacility("Plant2",FacilityKind.ASSEMBLY);g.buildFacility("Plant3",FacilityKind.ASSEMBLY);check(runCatching{g.buildFacility("D",FacilityKind.DEALER)}.isFailure&&g.cash==0L&&g.facilityProjects.size==3)}
+    test("dealer capacity and operating expense"){val g=game();g.buildFacility("D",FacilityKind.DEALER);check(g.dealerCapacity==10&&runCatching{g.configureDealer(30)}.isFailure);g.advance();check(g.dealerCapacity==10);g.advance();check(g.dealerCapacity==30&&g.cash==150000L-20000-1600-300);g.configureDealer(30);val cash=g.cash;g.advance();check(g.cash==cash-800-300)}
+    test("new assembly capacity used"){val g=game();g.buyBody(0);g.create("Car","Автомобиль",listOf(0,0,0,0),6900,30);repeat(2){g.advance()};g.progress("Car");g.progress("Car");repeat(5){g.advance()};check(g.lastAssemblyOutput==10);g.buildFacility("Plant",FacilityKind.ASSEMBLY);repeat(4){g.advance()};check(g.capacity==30&&g.lastAssemblyOutput==30)}
+    test("expanded dealer sells from physical stock"){val g=game();g.buyBody(0);g.create("Car","Автомобиль",listOf(0,0,0,0),6900,10);repeat(2){g.advance()};g.progress("Car");g.progress("Car");g.buildFacility("D",FacilityKind.DEALER);g.configureDealer(0);repeat(2){g.advance()};check(g.projects.single().stock>10);g.configureDealer(30);g.advance();check(g.retailLast("Car")>10&&g.retailLast("Car")<=30)}
+    test("buildings and report survive replay"){val g=game();g.buildFacility("Plant",FacilityKind.ASSEMBLY);g.buildFacility("D",FacilityKind.DEALER);g.advance();val h=Game.decode(g.edition,g.encode());repeat(6){g.advance();h.advance();check(g.cash==h.cash&&g.capacity==h.capacity&&g.dealerCapacity==h.dealerCapacity&&g.facilityProjects==h.facilityProjects&&g.news==h.news&&g.lastAssemblyOutput==h.lastAssemblyOutput)};check(Game.decode(g.edition,g.encode()).capacity==30)}
+    test("old saves do not invent facilities"){val g=game();g.advance();val p=java.util.Properties().apply{load(java.io.StringReader(g.encode()));setProperty("version","11")};val h=Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString());check(h.facilityProjects.isEmpty()&&h.capacity==10&&h.dealerCapacity==10&&h.lastAssemblyOutput==null&&h.cash==g.cash)}
+    test("technology unaffected"){val g=Game(Edition.technology,"T");check(runCatching{g.buildFacility("P",FacilityKind.ASSEMBLY)}.isFailure&&g.capacity==40);g.advance();check(g.lastAssemblyOutput==null&&Game.decode(g.edition,g.encode()).cash==g.cash)}
+    println("$passed/8 Facility PASS")
+}
