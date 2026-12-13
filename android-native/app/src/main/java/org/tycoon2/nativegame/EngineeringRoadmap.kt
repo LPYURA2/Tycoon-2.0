@@ -3,7 +3,20 @@ package org.tycoon2.nativegame
 enum class StudyStatus { MASTERED, IN_PROGRESS, AVAILABLE, NEED_BASE, NEED_RIGHT }
 data class FamilyResearch(val role:String,val model:Int,val status:StudyStatus,val cost:Long,val months:Int,val due:Int?)
 data class ModelAlternative(val role:String,val model:Int,val models:List<Int>,val costDelta:Int,val powerDelta:Int,val consumptionDelta:Int,val rideDelta:Int,val performanceDelta:Int,val research:FamilyResearch)
+data class MarketDevelopmentOption(val alternative:ModelAlternative,val before:Int,val after:Int,val improvements:List<String>,val regressions:List<String>){
+    val gain get()=after-before
+}
 object EngineeringRoadmap {
+    /** Actual requirements comparison; no sales or profit prediction and no mutation. */
+    fun forAudience(g:Game,name:String,group:CustomerGroup):List<MarketDevelopmentOption>{
+        val base=g.modelFit(name,group)
+        return alternatives(g,name).map{a->
+            val next=g.alternativeFit(name,group,a.role,a.model)
+            val pairs=base.requirements.zip(next.requirements)
+            MarketDevelopmentOption(a,base.percent,next.percent,pairs.filter{(x,y)->y.gap<x.gap}.map{it.first.name},pairs.filter{(x,y)->y.gap>x.gap}.map{it.first.name})
+        }.filter{it.gain>0||it.improvements.isNotEmpty()}
+            .sortedWith(compareByDescending<MarketDevelopmentOption>{it.gain}.thenBy{it.alternative.costDelta}.thenBy{it.alternative.role}.thenBy{it.alternative.model})
+    }
     fun research(g:Game,role:String,model:Int):FamilyResearch {
         require(g.extendedCatalog&&model in g.availableModels(role))
         val s=g.researchPath().single{it.role==role&&it.model==model}

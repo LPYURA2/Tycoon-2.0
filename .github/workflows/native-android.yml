@@ -64,7 +64,7 @@ jobs:
       - name: Package complete tracked project and tested APKs
         run: |
           mkdir -p dist
-          git archive --format=zip --output=dist/Tycoon-Core-0.75-Full.zip HEAD
+          git archive --format=zip --output=dist/Tycoon-Core-0.76-Full.zip HEAD
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile, ZIP_DEFLATED
@@ -74,7 +74,7 @@ jobs:
           assert len(apks) == 2, apks
           reports = sorted(root.glob("test-results/testAutomotiveDebugUnitTest/*.xml"))
           assert reports, "Missing unit test results"
-          with ZipFile("dist/Tycoon-Core-0.75-Full.zip", "a", compression=ZIP_DEFLATED) as z:
+          with ZipFile("dist/Tycoon-Core-0.76-Full.zip", "a", compression=ZIP_DEFLATED) as z:
               for p in apks:
                   z.write(p, "release/apk/" + p.name)
               for p in reports:
@@ -83,8 +83,8 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: tycoon-core-0.75-full
-          path: dist/Tycoon-Core-0.75-Full.zip
+          name: tycoon-core-0.76-full
+          path: dist/Tycoon-Core-0.76-Full.zip
           if-no-files-found: error
       - name: Remove signing material
         if: always()
@@ -99,12 +99,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="core-0.75-${GITHUB_SHA:0:12}"
+          tag="core-0.76-${GITHUB_SHA:0:12}"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Checkpoint already published; preserving existing assets."
           else
             gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
-              --title "Core 0.75 · ${GITHUB_SHA:0:12}" \
+              --title "Core 0.76 · ${GITHUB_SHA:0:12}" \
               --notes "Automated tested Android checkpoint. Debug APKs may require reinstall unless owner signing is configured. Not a final game release." \
-              dist/Tycoon-Core-0.75-Full.zip android-native/app/build/outputs/apk/*/debug/*.apk
+              dist/Tycoon-Core-0.76-Full.zip android-native/app/build/outputs/apk/*/debug/*.apk
           fi

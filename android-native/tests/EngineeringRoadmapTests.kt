@@ -33,5 +33,20 @@ fun engineeringRoadmapTests(){
         g.study("Двигатель",0);repeat(2){g.advance()}
         check(EngineeringRoadmap.alternatives(g,"Car").single{it.role=="Двигатель"&&it.model==1}.research.status==StudyStatus.AVAILABLE)
     }
-    println("$passed/3 Engineering roadmap PASS")
+    test("audience comparisons are read only and agree with real requirements"){
+        val g=game();g.create("Car","Автомобиль",g.blueprintModels(1),6000,0,gear=RunningGear());repeat(2){g.advance()};g.launchBasic("Car");repeat(34){g.advance()}
+        val before=g.projects.single().copy();val cash=g.cash
+        val options=CustomerGroup.entries.flatMap{group->
+            val base=g.modelFit("Car",group)
+            val rows=EngineeringRoadmap.forAudience(g,"Car",group)
+            check(rows.zipWithNext().all{(a,b)->a.gain>=b.gain})
+            for(o in rows){val a=o.alternative;val next=g.alternativeFit("Car",group,a.role,a.model)
+                check(o.before==base.percent&&o.after==next.percent&&(o.gain>0||o.improvements.isNotEmpty()))
+                check(o.improvements==base.requirements.zip(next.requirements).filter{(x,y)->y.gap<x.gap}.map{it.first.name})
+            };rows
+        }
+        check(g.projects.single()==before&&g.cash==cash)
+        check(options.all{HistoricalCatalog.compatible(it.alternative.models)})
+    }
+    println("$passed/4 Engineering roadmap PASS")
 }

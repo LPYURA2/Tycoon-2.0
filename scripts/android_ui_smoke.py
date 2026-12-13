@@ -126,8 +126,7 @@ def wait_saved(predicate,seconds):
             return state
         # Important event dialogs pause the ordinary calendar; dismiss if present.
         tree=hierarchy()
-        if any(n.get("text")=="Важные события" for n in tree.iter("node")):
-            click("Закрыть",False)
+        acknowledge_overlay(tree)
         time.sleep(1)
     raise AssertionError("Expected campaign state not reached")
 
@@ -259,6 +258,12 @@ try:
     click("Проекты",False)
     click("Открыть модель")
     click("Рынки")
+    click("Требования рынка")
+    click("Подобрать улучшения: Семейные")
+    text_node("Развитие под аудиторию",False)
+    screenshot("12a-audience-development")
+    click("Назад")
+    click("К модели")
     click("Маркетинг модели")
     text_node("Новая кампания")
     screenshot("13-marketing-setup")

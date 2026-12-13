@@ -102,7 +102,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
         return base+b.shape.extraCost
     }
     private fun productCost(p:Product,company:String)=if(company==owner)designCost(p.kind,p.models,bodyAssignments[p.name],componentSelection(p.name),runningGear[p.name]) else cost(p.kind,p.models)
-    private fun productQuality(p:Product,company:String)=((parts(p.kind,p.models).sumOf{it.quality}+(if(company==owner)componentSelection(p.name)["Двигатель"]?.let{lines.getValue(it).engine?.let{d->d.reliability-parts(p.kind,p.models).first{it.role=="Двигатель"}.quality}}?:0 else 0)+(if(company==owner)componentSelection(p.name)["Трансмиссия"]?.let{lines.getValue(it).transmission?.let{d->d.reliability-parts(p.kind,p.models).first{it.role=="Трансмиссия"}.quality}}?:0 else 0))/p.models.size+(if(company==owner)(bodyFor(p.name)?.shape?.qualityDelta?:0)+(runningGear[p.name]?.finish?.qualityDelta?:0) else 0)).coerceIn(1,100)
+    private fun productQuality(p:Product,company:String,selected:Map<String,String> = if(company==owner)componentSelection(p.name)else emptyMap())=((parts(p.kind,p.models).sumOf{it.quality}+(if(company==owner)selected["Двигатель"]?.let{lines.getValue(it).engine?.let{d->d.reliability-parts(p.kind,p.models).first{it.role=="Двигатель"}.quality}}?:0 else 0)+(if(company==owner)selected["Трансмиссия"]?.let{lines.getValue(it).transmission?.let{d->d.reliability-parts(p.kind,p.models).first{it.role=="Трансмиссия"}.quality}}?:0 else 0))/p.models.size+(if(company==owner)(bodyFor(p.name)?.shape?.qualityDelta?:0)+(runningGear[p.name]?.finish?.qualityDelta?:0) else 0)).coerceIn(1,100)
     private val lines=linkedMapOf<String,ComponentLine>()
     private val componentAssignments=linkedMapOf<String,Map<String,String>>()
     val componentLines get()=lines.values.toList()
@@ -421,6 +421,15 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
         return if(competitivePricing)CustomerMarket.priceAdjustedAppeal(group,raw,price,reference)else raw
     }
     fun modelFit(name:String,group:CustomerGroup):ModelFit {val p=products.first{it.name==name};return ModelLifecycle.fit(group,customerVehicle(p,owner),productQuality(p,owner),month)}
+    fun alternativeFit(name:String,group:CustomerGroup,role:String,model:Int):ModelFit{
+        val p=products.first{it.name==name};val i=roles(p.kind).indexOf(role)
+        require(extendedCatalog&&i>0&&model in availableModels(role))
+        val models=p.models.toMutableList().apply{set(i,model)}.toList()
+        require(HistoricalCatalog.compatible(models))
+        val selected=componentSelection(name)-role
+        val v=estimateVehicle(models,bodyFor(name)?.name,gearFor(name)?:RunningGear(),selected)
+        return ModelLifecycle.fit(group,v,productQuality(p.copy(models=models),owner,selected),month)
+    }
     var customerMarkets=false;private set
     fun enableCustomerMarkets(){require(extendedCatalog);customerMarkets=true}
     var internationalMarkets=false;private set
