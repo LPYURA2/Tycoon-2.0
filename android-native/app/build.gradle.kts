@@ -30,3 +30,13 @@ android {
 }
 
 dependencies { testImplementation("junit:junit:4.13.2") }
+
+// Preserve exact failing scenario and campaign metrics in CI output.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging {
+        events("failed", "standardOut", "standardError")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showCauses = true
+        showStackTraces = true
+    }
+}

@@ -47,6 +47,15 @@ jobs:
             echo 'artifact_name=tycoon-stable-signed-apks' >> "$GITHUB_OUTPUT"
           fi
       - run: gradle -p android-native :app:testAutomotiveDebugUnitTest :app:assembleAutomotiveDebug :app:assembleTechnologyDebug
+      - name: Upload native test diagnostics even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tycoon-native-test-diagnostics
+          path: |
+            android-native/app/build/test-results/testAutomotiveDebugUnitTest/
+            android-native/app/build/reports/tests/testAutomotiveDebugUnitTest/
+          if-no-files-found: warn
       - name: Verify APK signer
         run: |
           for apk in android-native/app/build/outputs/apk/*/debug/*.apk; do
