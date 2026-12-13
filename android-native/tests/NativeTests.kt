@@ -68,4 +68,4 @@ fun main() {
     vehicleDraftSaveTests()
     platformDesignTests()
     automotiveJourneyTests()
-
+}

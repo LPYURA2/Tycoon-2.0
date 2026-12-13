@@ -1,3 +1,7 @@
+# Core 0.60 — исправление компиляции тестов
+
+Kotlin CI 49122335797 и Android CI 49122335938 завершились FAIL: NativeTests.kt:70:29, Expecting '}'. Файл сравнен с принятой 0.59; восстановлена заключительная скобка main, вызов automotiveJourneyTests сохранён. Экономика, новые сценарии и критерии не изменены. Повторно проверить все CI. Последний принятый комплект: https://github.com/LPYURA2/Tycoon-2.0/releases/tag/core-0.59-1f1d36ee37ef .
+
 # АКТУАЛЬНАЯ ТОЧКА ПРОДОЛЖЕНИЯ — Core 0.60 (кандидат)
 
 Core 0.59 последняя ревизия 1f1d36ee37ef2a13760925e20197faecc0e9ec5d: Kotlin 315/315 PASS, Python PASS, Android PASS. GitHub Releases подтверждён: https://github.com/LPYURA2/Tycoon-2.0/releases/tag/core-0.59-2dbe83ca4124 (комплект предыдущей кодовой ревизии, PNG макета в следующей ревизии).
