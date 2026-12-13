@@ -1,3 +1,9 @@
+# Core 0.63 — исправление среды Android UI
+
+## Повторная приёмка 0.63
+
+Android UI Smoke 49126137439 завершился FAIL на Build Automotive debug APK: sdkmanager: command not found (exit 127). KVM подготовлен, до запуска APK не дошло, снимки отсутствуют. Python и Kotlin CI прошли. Исправлен путь к sdkmanager по уже используемому native-android.yml способу: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager, резервный поиск PATH, проверка исполняемого файла. Игровой код, сценарий UI и критерии приёмки не изменены. Проверить CI по новому HEAD; не считать UI принятым до реального успешного прогона. Последний подтверждённый на момент диагностики комплект 0.62: https://github.com/LPYURA2/Tycoon-2.0/releases/tag/core-0.62-a6b2c33cd501 .
+
 # АКТУАЛЬНАЯ ТОЧКА ПРОДОЛЖЕНИЯ — Core 0.63 (кандидат)
 
 Core 0.62: 323/323 Kotlin PASS, Android and Python PASS. Full: https://github.com/LPYURA2/Tycoon-2.0/releases/tag/core-0.62-a6b2c33cd501 .

@@ -25,7 +25,11 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Build Automotive debug APK
         run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER=$(command -v sdkmanager); fi
+          test -x "$SDKMANAGER"
+          echo "Using SDK manager: $SDKMANAGER"
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
           gradle -p android-native :app:assembleAutomotiveDebug
       - name: Run real Android tablet smoke scenario
         uses: reactivecircus/android-emulator-runner@v2
