@@ -481,7 +481,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
         for((id,n) in totals)if(id.startsWith("resale:")&&n>0)lastRetail[id]=n
     }
     private fun customerVehicle(p:Product,company:String)=if(company==owner)estimateVehicle(p.models,bodyAssignments[p.name],runningGear[p.name]?:RunningGear(),componentSelection(p.name)) else VehicleEngineering.estimate(p.models,null,RunningGear(),true)
-    fun customerAppeal(name:String,country:Country,price:Int=products.first{it.name==name}.price):Map<CustomerGroup,Int>{require(price>0);val p=products.first{it.name==name};val v=customerVehicle(p,owner);return CustomerGroup.entries.associateWith{val score=marketAppeal(it,v,p.models[0],productQuality(p,owner),price,marketReference(country));if(lifecycleMarkets)maxOf(1,score*modelFit(name,it).percent/100)else score}}
+    fun customerAppeal(name:String,country:Country,price:Int=products.first{it.name==name}.price):Map<CustomerGroup,Int>{require(price>0);val p=products.first{it.name==name};val v=customerVehicle(p,owner);return CustomerGroup.entries.associateWith{val score=serviceAdjusted(marketAppeal(it,v,p.models[0],productQuality(p,owner),price,marketReference(country)),p,owner);if(lifecycleMarkets)maxOf(1,score*modelFit(name,it).percent/100)else score}}
     /** Upper bound before rival allocation, stock, other models and delivery. Never a sales promise. */
     fun retailPotential(name:String,country:Country,price:Int):Int{
         require(extendedCatalog&&historical&&customerMarkets&&price in 1..1000000)
@@ -490,7 +490,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
         val v=customerVehicle(p,owner);val quality=productQuality(p,owner);val reference=marketReference(country)
         val groups=CustomerMarket.demand(addressableDemand(country),country,month)
         val ceiling=CustomerGroup.entries.sumOf{group->
-            val raw=marketAppeal(group,v,p.models[0],quality,price,reference)
+            val raw=serviceAdjusted(marketAppeal(group,v,p.models[0],quality,price,reference),p,owner)
             val base=DemandModel.quota(groups.getValue(group),raw,memory.weight(productId(name)),CustomerMarket.willingness(group,reference),price,true)
             if(lifecycleMarkets)ModelLifecycle.fit(group,v,quality,month).quota(base)else base
         }
@@ -498,7 +498,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     }
     private fun allocateCustomers(rows:List<Triple<String,String,Product>>,country:Country,total:Int,limits:Map<String,Int>,stock:(String,String,Product)->Int):Map<String,Int>{
         val groups=CustomerMarket.demand(total,country,month);val reference=marketReference(country)
-        val offers=rows.map{(company,id,p)->val maker=if(id.startsWith("resale:"))owner else company;val v=customerVehicle(p,maker);val quality=productQuality(p,maker);val raw=CustomerGroup.entries.associateWith{marketAppeal(it,v,p.models[0],quality,p.price,reference)};val fit=CustomerGroup.entries.associateWith{ModelLifecycle.fit(it,v,quality,month)};val scores=raw.mapValues{(group,score)->if(lifecycleMarkets)maxOf(1,score*fit.getValue(group).percent/100)else score};val ceilings=CustomerGroup.entries.associateWith{g->val base=DemandModel.quota(groups.getValue(g),raw.getValue(g),memory.weight(id.removePrefix("resale:")),CustomerMarket.willingness(g,reference),p.price,true);if(lifecycleMarkets)fit.getValue(g).quota(base)else base};val visibility=if(company==owner)scores.mapValues{(group,score)->score*(100+marketingLift(p.name,country,group))/100}else scores;CustomerOffer(id,company,stock(company,id,p),visibility,ceilings)}
+        val offers=rows.map{(company,id,p)->val maker=if(id.startsWith("resale:"))owner else company;val v=customerVehicle(p,maker);val quality=productQuality(p,maker);val raw=CustomerGroup.entries.associateWith{serviceAdjusted(marketAppeal(it,v,p.models[0],quality,p.price,reference),p,maker)};val fit=CustomerGroup.entries.associateWith{ModelLifecycle.fit(it,v,quality,month)};val scores=raw.mapValues{(group,score)->if(lifecycleMarkets)maxOf(1,score*fit.getValue(group).percent/100)else score};val ceilings=CustomerGroup.entries.associateWith{g->val base=DemandModel.quota(groups.getValue(g),raw.getValue(g),memory.weight(id.removePrefix("resale:")),CustomerMarket.willingness(g,reference),p.price,true);if(lifecycleMarkets)fit.getValue(g).quota(base)else base};val visibility=if(company==owner)scores.mapValues{(group,score)->score*(100+marketingLift(p.name,country,group))/100}else scores;CustomerOffer(id,company,stock(company,id,p),visibility,ceilings)}
         return CustomerMarket.allocate(groups,offers,limits,month){group,sales->
             for((company,id,p) in rows)if(company==owner){
                 val i=marketing.indexOfFirst{it.model==p.name&&it.country==country&&it.audience==group&&month in it.start..it.end}
@@ -593,7 +593,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
             val maker=if(id.startsWith("resale:"))owner else company
             val v=customerVehicle(p,maker);val quality=productQuality(p,maker)
             val fit=ModelLifecycle.fit(group,v,quality,month)
-            val raw=marketAppeal(group,v,p.models[0],quality,p.price,reference)
+            val raw=serviceAdjusted(marketAppeal(group,v,p.models[0],quality,p.price,reference),p,maker)
             val appeal=if(lifecycleMarkets)maxOf(1,raw*fit.percent/100)else raw
             MarketComparisonRow(company,p.name+(if(id.startsWith("resale:"))" · перепродажа"else ""),p.price,appeal,fit.percent,lastRetail[id]?:0,company==owner)
         }.sortedWith(compareByDescending<MarketComparisonRow>{it.appeal}.thenBy{it.price}.thenBy{it.company}.thenBy{it.model})
@@ -755,6 +755,16 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     fun serviceStatus(name:String):ServiceStatus{
         require(products.any{it.name==name&&it.stage==3})
         return afterSales.status(name)
+    }
+    fun serviceTrust(name:String):Int{
+        require(products.any{it.name==name})
+        return if(competitivePricing&&historical)afterSales.status(name).trustPercent(month) else 100
+    }
+    private fun serviceAdjusted(score:Int,p:Product,maker:String):Int=
+        if(maker==owner&&competitivePricing&&historical)(score*serviceTrust(p.name)/100).coerceIn(1,100)else score
+    fun stopProduction(name:String){
+        require(extendedCatalog&&products.any{it.name==name&&it.stage==3})
+        products.first{it.name==name}.plan=0
     }
     fun serviceUnitCost(name:String):Int{
         val p=products.first{it.name==name&&it.stage==3}

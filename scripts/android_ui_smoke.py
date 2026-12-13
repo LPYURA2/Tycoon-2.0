@@ -351,6 +351,7 @@ if __name__ == "__main__":
         text_node("Обслуживание автомобилей",False)
         click("Включить обслуживание")
         text_node("Включены в программу")
+        text_node("Доверие к обслуживанию")
         screenshot("12-service-program")
         click("К модели",False)
         click("Рынки")

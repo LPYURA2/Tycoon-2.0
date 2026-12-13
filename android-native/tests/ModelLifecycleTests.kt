@@ -50,5 +50,33 @@ fun modelLifecycleTests(){
         check(cash==0L&&done==5&&h.status("Car").spent==100L&&h.status("Car").outstanding==0L)
         check(runCatching{AfterSales.decode(s.encode(),8,mapOf("Car" to 4L))}.isFailure)
     }
-    println("$passed/7 Model lifecycle PASS")
+    test("service trust uses completed and overdue promises, not activation"){
+        val s=AfterSales();s.enable("Car",true);check(s.status("Car").trustPercent(1)==100)
+        s.enroll("Car",1,4,20)
+        check(s.status("Car").trustPercent(7)==100&&s.status("Car").trustPercent(8)==85)
+        var cash=40L
+        s.settle(8,{cash},{cash-=it}){_,_,_->}
+        check(s.status("Car").trustPercent(8)==95)
+        cash=40L;s.settle(9,{cash},{cash-=it}){_,_,_->}
+        check(s.status("Car").trustPercent(9)==105)
+        s.enable("Car",false);check(s.status("Car").trustPercent(10)==105)
+    }
+    test("production can stop while stock and service obligations survive and resume"){
+        val g=game();g.enableCompetitivePricing();first(g);g.setServiceProgram("Car",true)
+        repeat(3){g.advance()};check(g.serviceStatus("Car").promised>0)
+        g.updateSeries("Car",1000000,10,null);g.setStockTarget("Car",20);repeat(3){g.advance()}
+        val stock=g.finishedStock("Car");check(stock>0)
+        val p=g.projects.single();val promised=g.serviceStatus("Car").promised
+        val before=g.cash;g.stopProduction("Car");check(g.cash==before&&g.projects.single().plan==0&&g.finishedStock("Car")==stock)
+        g.updateSeries("Car",g.referencePrice,0,null)
+        val h=Game.decode(g.edition,g.encode())
+        repeat(8){g.advance();h.advance();check(g.modelProduced("Car")==0&&g.projects==h.projects&&g.serviceStatus("Car")==h.serviceStatus("Car"))}
+        check(g.projects.single().sold>p.sold||g.finishedStock("Car")<stock)
+        check(g.serviceStatus("Car").completed>=promised&&g.serviceTrust("Car")==105)
+        val appeal=g.customerAppeal("Car",g.home);check(appeal.values.all{it in 1..100})
+        g.updateSeries("Car",g.referencePrice,5,null)
+        repeat(3){g.advance()}
+        check(g.modelProduced("Car")!!>0||g.finishedStock("Car")>=20)
+    }
+    println("$passed/9 Model lifecycle PASS")
 }

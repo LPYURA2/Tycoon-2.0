@@ -461,11 +461,16 @@ class MainActivity : Activity() {
                     valueRow(right,"У дилеров",s.markets.sumOf{it.stock.toLong()}.toString());valueRow(right,"В пути между заводами",s.plantCargo.toString());valueRow(right,"В пути к дилерам",s.dealerCargo.toString())
                     val sites=g.assemblySites;val selected=choose(right,listOf("Автоматически")+sites.map{it.name+" · "+g.territoryName(it.country)});selected.setSelection(sites.indexOfFirst{it.name==s.assigned}+1)
                     button(right,"Назначить площадку"){g.assignSite(name,sites.getOrNull(selected.selectedItemPosition-1)?.name);save();refresh();modelWorkspace(name,1)}
-                    if(p.stage==3)button(right,"Тираж и продажи"){productionEdit(name,fromModel=true)}
+                    if(p.stage==3){
+                        button(right,"Тираж и продажи"){productionEdit(name,fromModel=true)}
+                        if(p.plan>0)button(right,"Остановить выпуск",primary=false){
+                            AlertDialog.Builder(this).setTitle("Остановить выпуск модели?").setMessage("Новые машины не будут собираться. Остатки продолжают продаваться, договоры и обслуживание сохраняются. Возобновить выпуск можно в настройках тиража.").setNegativeButton("Отмена",null).setPositiveButton("Остановить"){_,_->safe{g.stopProduction(name);save();refresh();modelWorkspace(name,1)}}.show()
+                        }else label(right,"Выпуск остановлен. Остатки, договоры и обслуживание сохраняются. Для возобновления задайте новый месячный план.")
+                    }
                     button(right,"Предприятия",primary=false){facilityNetwork()};if(g.regionalLogistics)button(right,"Склады и перевозки",primary=false){logisticsEditor()}
                 }
                 2->{
-                    valueRow(right,"Розничные продажи за месяц",s.retail.toString());valueRow(right,"Всего с оптом",p.lastSold.toString());valueRow(right,"Режим рынков",g.retailMarketsFor(name)?.let{if(it.isEmpty())"Без розницы" else it.joinToString{c->g.territoryName(c)}}?:"Все действующие");button(right,"Выбрать рынки"){modelRetailMarkets(name)};if(p.stage==3){if(g.customerMarkets)button(right,"Маркетинг модели"){modelMarketing(name)};button(right,"Оптовые продажи модели"){modelWholesale(name)}}
+                    valueRow(right,"Розничные продажи за месяц",s.retail.toString());valueRow(right,"Всего с оптом",p.lastSold.toString());if(p.stage==3&&g.serviceStatus(name).promised>0){valueRow(right,"Доверие к обслуживанию",g.serviceTrust(name).toString()+"%");button(right,"Обслуживание автомобилей",primary=false){serviceProgram(name)}};valueRow(right,"Режим рынков",g.retailMarketsFor(name)?.let{if(it.isEmpty())"Без розницы" else it.joinToString{c->g.territoryName(c)}}?:"Все действующие");button(right,"Выбрать рынки"){modelRetailMarkets(name)};if(p.stage==3){if(g.customerMarkets)button(right,"Маркетинг модели"){modelMarketing(name)};button(right,"Оптовые продажи модели"){modelWholesale(name)}}
                     for(m in s.markets){heading(right,g.territoryName(m.country));valueRow(right,"Продажи модели",if(g.retailMarketEnabled(name,m.country))"Разрешены" else "Остановлены");valueRow(right,"Запас модели у дилеров",m.stock.toString());valueRow(right,"Груз в пути",m.incoming.toString());valueRow(right,"Общая мощность сети",m.capacity.toString());valueRow(right,"Ориентир цены",money(g.marketReference(m.country).toLong()))
                         for((group,score) in g.customerAppeal(name,m.country))valueRow(right,group.title,"$score / 100")
                         button(right,"Требования рынка"){modelLifecycle(name,m.country,true)}
@@ -1167,6 +1172,8 @@ class MainActivity : Activity() {
         valueRow(b,"Просрочено",state.overdue(g.month).toString())
         valueRow(b,"Обязательства по расходам",money(state.outstandingCost))
         valueRow(b,"Уже оплачено",money(state.spent))
+        valueRow(b,"Доверие к обслуживанию",g.serviceTrust(name).toString()+"% от базовой привлекательности")
+        label(b,"Учитываются фактически выполненные услуги и просроченные обязательства прошлых месяцев. Само включение программы не повышает спрос. Это расчётная реакция рынка, не опрос владельцев.")
         for(c in state.pending.take(12))valueRow(b,eventDate(c.due),"${c.units} авто · "+money(c.units.toLong()*c.unitCost))
         if(state.pending.size>12)label(b,"Первые 12 периодов; итоги учитывают все обязательства.")
         label(b,"Отключение действует только на новые продажи. Старые обязательства сохраняются; при нехватке средств выполняются позднее.")

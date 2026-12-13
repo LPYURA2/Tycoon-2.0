@@ -9,6 +9,13 @@ data class ServiceStatus(val enabled:Boolean,val completed:Long,val spent:Long,v
     fun overdue(month:Int)=pending.filter{it.due<=month}.sumOf{it.units.toLong()}
     val promised get()=completed+outstanding
     val outstandingCost get()=pending.sumOf{it.units.toLong()*it.unitCost}
+    /** Commercial trust is earned through fulfilled promises, never through enabling a program. */
+    fun trustPercent(month:Int):Int{
+        val late=overdue(month-1)
+        val assessed=completed+late
+        if(assessed==0L)return 100
+        return (85+(20.0*completed/assessed).toInt()).coerceIn(85,105)
+    }
 }
 internal class AfterSales{
     private val plans=linkedMapOf<String,ServiceStatus>()
