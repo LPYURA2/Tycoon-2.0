@@ -738,15 +738,24 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
         val ceiling=if(f.spec.strategy=="Доступные автомобили") ref*70/100 else ref*95/100
         return candidates.filter{cost("Автомобиль",it)<=ceiling}.maxWithOrNull(compareBy<List<Int>>{m->
             val quality=parts("Автомобиль",m).sumOf{it.quality};val price=cost("Автомобиль",m)
-            if(lifecycleMarkets){val group=if(f.spec.id==0)CustomerGroup.ECONOMY else CustomerGroup.COMFORT;val v=VehicleEngineering.estimate(m,null,RunningGear(),true);val q=quality/m.size;val fit=ModelLifecycle.fit(group,v,q,month).percent;val retail=maxOf(price+500,price*(if(f.spec.id==0)130 else 155)/100);val appeal=CustomerMarket.appeal(group,body,v,q,retail,ref);fit*appeal-price/20}else if(f.spec.id==0)quality*15-price/2 else quality*50-price/3
+            if(lifecycleMarkets){val group=if(f.spec.id==0)CustomerGroup.ECONOMY else CustomerGroup.COMFORT;val v=VehicleEngineering.estimate(m,null,RunningGear(),true);val q=quality/m.size;val fit=ModelLifecycle.fit(group,v,q,month).percent;val retail=maxOf(price+500,price*(if(f.spec.id==0)130 else 155)/100);val appeal=marketAppeal(group,v,body,q,retail,ref);fit*appeal-price/20}else if(f.spec.id==0)quality*15-price/2 else quality*50-price/3
         }.thenBy{it.joinToString(",")})
     }
     private fun automakerStep(){for(f in automakers){
         for((key,due) in f.knowledge)if(due==month)history+=News(month,"${f.name}: освоено ${partLabel(key.first,key.second)}")
         for(p in f.models){if(p.stage==0&&p.due<=month){p.stage=2;history+=News(month,"${f.name}: анонс ${p.name}")}else if(p.stage==2){p.stage=3;commerce.register(f.name,aiId(f,p.name));f.models.filter{it!==p&&it.stage==3&&it.models[0]==p.models[0]}.forEach{it.plan=0};history+=News(month,"${f.name}: выпуск ${p.name}")}}
         val live=f.models.filter{p->p.stage==3&&f.models.last{it.stage==3&&it.models[0]==p.models[0]}===p}
-        for(p in live){val stock=p.stock+commerce.dealerStock(f.name,aiId(f,p.name))+if(internationalMarkets)marketCountries().filter{it!=home}.sumOf{commerce.exportStock(f.name,aiId(f,p.name),it)}else 0;val unit=cost(p.kind,p.models);val target=if(f.spec.id==0)8 else 6
-            p.plan=(p.lastSold+target-stock).coerceIn(0,f.spec.capacity);p.price=if(stock>target*2)maxOf(unit+200,p.price-p.price/20)else if(p.lastSold>0&&stock<=target)minOf(unit*2,p.price+50)else p.price}
+        for(p in if(competitivePricing)f.models.filter{it.stage==3}else live){
+            val stock=p.stock+commerce.dealerStock(f.name,aiId(f,p.name))+if(internationalMarkets)marketCountries().filter{it!=home}.sumOf{commerce.exportStock(f.name,aiId(f,p.name),it)}else 0
+            val unit=cost(p.kind,p.models);val target=if(f.spec.id==0)8 else 6
+            if(competitivePricing){
+                val decision=AutomakerCommercialPolicy.decide(p.price,unit,stock,p.lastSold,target,f.spec.capacity,p !in live)
+                p.plan=decision.plan;p.price=decision.price
+            }else{
+                p.plan=(p.lastSold+target-stock).coerceIn(0,f.spec.capacity)
+                p.price=if(stock>target*2)maxOf(unit+200,p.price-p.price/20)else if(p.lastSold>0&&stock<=target)minOf(unit*2,p.price+50)else p.price
+            }
+        }
         if(f.models.any{it.stage!=3}||f.knowledge.values.any{it>month})continue
         // New body lines coexist; replacement needs an actual improvement and demonstrated sales.
         val bodies=f.spec.bodies.filter{it in availableModels("Кузов")}
@@ -769,7 +778,10 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
             val kind=edition.kinds.firstOrNull{k->rivalProducts.none{it.kind==k}} ?: edition.kinds.firstOrNull{k->rivalProducts.last{it.kind==k}.let{it.sold>0&&month>=it.due+12}}
             if(kind!=null){
                 val generation=rivalProducts.count{it.kind==kind}+1
-                val budget=products.any{it.kind==kind&&it.stage==3&&it.sold>0&&it.price<(if(historical)6000 else 180)} || commerce.balance(RIVAL)<15000
+                val budget=if(competitivePricing&&historical){
+                    val offers=marketRows().filter{it.first!=RIVAL&&it.third.kind==kind&&it.third.sold>0}.map{it.third.price}.sorted()
+                    (offers.isNotEmpty()&&offers[offers.size/2]<referencePrice)||commerce.balance(RIVAL)<15000
+                }else products.any{it.kind==kind&&it.stage==3&&it.sold>0&&it.price<(if(historical)6000 else 180)} || commerce.balance(RIVAL)<15000
                 val models=roles(kind).map{if(budget)0 else availableModels(it).last()}.let{m->if(extendedCatalog && !HistoricalCatalog.compatible(m))listOf(0,m[1],m[2],if(m[2]>=4)4 else m[3]) else m};val price=maxOf(cost(kind,models)+if(historical)500 else 20,if(historical) { if(budget)6000 else 8500 } else if(budget)170 else 240)
                 commerce.debit(RIVAL,500);rivalProducts+=Product(if(generation==1)"Northstar $kind" else "Northstar $kind $generation",kind,models,price,20,month+2)
             }
@@ -777,8 +789,16 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
         for(p in rivalProducts.filter{it.stage==3 && rivalProducts.last{q->q.kind==it.kind&&q.stage==3}===it}){
             val unit=cost(p.kind,p.models)
             val inventory=p.stock+(if(historical)commerce.dealerStock(RIVAL,rivalId(p.name)) else 0)
-            if(inventory>p.lastSold){p.price=maxOf(unit+1,p.price-maxOf(1,p.price/10));p.plan=maxOf(0,20-inventory)}
+            if(competitivePricing&&historical){
+                val decision=AutomakerCommercialPolicy.decide(p.price,unit,inventory,p.lastSold,10,40)
+                p.price=decision.price;p.plan=decision.plan
+            }else if(inventory>p.lastSold){p.price=maxOf(unit+1,p.price-maxOf(1,p.price/10));p.plan=maxOf(0,20-inventory)}
             else {p.plan=minOf(40,maxOf(5,p.lastSold+5));if(p.lastSold>0)p.price=minOf(if(historical)10000 else 300,p.price+if(historical)50 else 2)}
+        }
+        if(competitivePricing&&historical)for(p in rivalProducts.filter{it.stage==3&&rivalProducts.last{q->q.kind==it.kind&&q.stage==3}!==it}){
+            val stock=p.stock+commerce.dealerStock(RIVAL,rivalId(p.name))
+            val d=AutomakerCommercialPolicy.decide(p.price,cost(p.kind,p.models),stock,p.lastSold,10,40,true)
+            p.price=d.price;p.plan=0
         }
     }
     private fun manufacture(p:Product,company:String,id:String,plan:Int=p.plan,extra:Int=0,workshop:Boolean=false):Int{

@@ -991,7 +991,7 @@ class MainActivity : Activity() {
         if(g.extendedCatalog&&!g.customerMarkets)button(b,"Включить рынок с разными покупателями"){g.enableCustomerMarkets();save();refresh();customerProfile(country)};if(g.extendedCatalog&&!g.lifecycleMarkets)button(b,"Включить изменяемые требования рынка"){g.enableLifecycleMarkets();save();refresh();customerProfile(country)};if(!g.customerMarkets)label(b,"Старый режим кампании: оценки пока справочные. Включение меняет будущие продажи, не списывает деньги.");button(b,"Исследования"){automotiveResearch()};button(b,"Проекты"){automotiveProjects()}
     }}
     private fun marketComparisonScreen(country:Country,initial:Int=0){form("Сравнение автомобилей",freezeClock=true,fixedBody=true,pinFooter=true){b->
-        val g=game!!;heading(b,g.territoryName(country));label(b,"Текущие цены и пригодность для покупателей. Все выпущенные модели, в том числе без местной сети. Реклама, наличие и мощность сбыта не включены в оценки.")
+        val g=game!!;heading(b,g.territoryName(country));label(b,"Текущие цены и пригодность для покупателей. Все выпущенные модели, в том числе без местной сети. Реклама, наличие и мощность сбыта не включены в оценки.");if(g.competitivePricing)label(b,"Конкуренты меняют цены и планы по своим продажам и запасам. Новые поколения не уничтожают старый запас.")
         section(b,CustomerGroup.entries.map{it.title},initial,fixed=true){index,right->
             val group=CustomerGroup.entries[index]
             valueRow(right,"Адресуемый спрос группы / мес.",g.customerDemand(country).getValue(group).toString())

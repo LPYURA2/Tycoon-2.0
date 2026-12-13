@@ -19,5 +19,36 @@ fun automakerTests(){
     test("v26 legacy mode and corrupt state rejected"){
         val g=game();repeat(10){g.advance()};val p=java.util.Properties().apply{load(java.io.StringReader(g.encode()));setProperty("version","26")};val h=Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString());check(!h.autonomousIndustry&&h.cash==g.cash&&h.rivalProjects==g.rivalProjects);h.enableAutonomousIndustry();h.advance();val bad=java.util.Properties().apply{load(java.io.StringReader(h.encode()));setProperty("ai.0.k.0.due","-1")};check(runCatching{Game.decode(h.edition,java.io.StringWriter().also{bad.store(it,null)}.toString())}.isFailure)
     }
-    println("$passed/5 Automaker PASS")
+    test("commercial decisions follow sales and inventory rather than player progress"){
+        val weak=AutomakerCommercialPolicy.decide(7000,4000,20,1,8,24)
+        check(weak.price==6650&&weak.plan==0)
+        val one=AutomakerCommercialPolicy.decide(7000,4000,1,1,8,24)
+        check(one.price==7000&&one.plan==8)
+        val strong=AutomakerCommercialPolicy.decide(7000,4000,0,20,8,24)
+        check(strong.price==7050&&strong.plan==24)
+        val clearance=AutomakerCommercialPolicy.decide(7000,4000,5,0,8,24,true)
+        check(clearance.price==6650&&clearance.plan==0)
+        check(AutomakerCommercialPolicy.decide(4201,4000,100,0,8,24).price==4200)
+        check(AutomakerCommercialPolicy.decide(4100,4000,100,0,8,24).price==4100)
+    }
+    test("adaptive competitors operate without any player product and replay after save"){
+        val g=game();g.enableAutonomousIndustry();g.enableIndependentSuppliers();g.enableInternationalMarkets();g.enableCompetitivePricing()
+        repeat(30){g.advance()}
+        val h=Game.decode(g.edition,g.encode());var changes=0
+        repeat(24){
+            val before=g.automakerReports().flatMap{f->f.models.map{(f.name to it.name) to it.price}}.toMap()
+            g.advance();h.advance()
+            check(g.automakerReports()==h.automakerReports()&&g.rivalProjects==h.rivalProjects&&g.news==h.news)
+            check(g.projects.isEmpty()&&g.automakerReports().all{it.cash>=0})
+            for(f in g.automakerReports())for(p in f.models){
+                if(before[f.name to p.name]?.let{it!=p.price}==true)changes++
+                check(p.plan in 0..f.capacity)
+                if(p.stage==3&&f.models.last{it.stage==3&&it.models.first()==p.models.first()}.name!=p.name)check(p.plan==0)
+            }
+            check(g.marketCountries().all{g.worldRetail(it)<=g.marketDemand(it)})
+        }
+        check(g.automakerReports().any{f->f.models.any{it.sold>0}}&&changes>0)
+        println("AUTOMAKER_ADAPTATION priceChanges=$changes playerModels=${g.projects.size}")
+    }
+    println("$passed/7 Automaker PASS")
 }
