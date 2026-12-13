@@ -331,7 +331,15 @@ class MainActivity : Activity() {
         label(content,"Сбыт: до ${g.dealerCapacity} машин в месяц")
         fun row(name:String,cap:String,state:String,heading:Boolean=false){val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,8,0,8)};content.addView(line);for((i,value) in listOf(name,cap,state).withIndex()){line.addView(TextView(this).apply{text=value;textSize=if(heading)12f else 14f;setTextColor(getColor(if(heading)R.color.game_muted else if(i==2)R.color.game_blue else R.color.game_ink));if(i==0&&!heading)setTypeface(null,android.graphics.Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,if(i==0)2f else 1f))};content.addView(View(this).apply{setBackgroundColor(Color.rgb(197,209,213))},LinearLayout.LayoutParams(-1,1))}
         row("Предприятие","Мощность","Состояние",true);row("Мастерская · "+g.territoryName(g.home),(g.siteOutput("Мастерская")?.let{"$it / "}?:"")+"10 / мес.","Введена");row("Первый автосалон · "+g.territoryName(g.home),"10 / мес.","Введён")
-        for(f in g.facilityProjects)row(f.name+" · "+f.kind.title+" · "+g.territoryName(f.country),if(f.due<=g.month)(g.siteOutput(f.name)?.let{"$it / "}?:"")+"${f.kind.units} / мес." else "—",if(f.due<=g.month)"Введён" else "${f.due-g.month} мес.")
+        for(f in g.facilityProjects){
+            row(f.name+" · "+f.kind.title+" · "+g.territoryName(f.country),if(f.due<=g.month)(g.siteOutput(f.name)?.let{"$it / "}?:"")+"${f.units} / мес." else "—",if(f.due<=g.month)f.expansionDue?.let{"Расширение: ${it-g.month} мес."}?:"Введён" else "${f.due-g.month} мес.")
+            if(g.extendedCatalog&&f.due<=g.month){
+                label(content,"Содержание: "+money(f.overhead.toLong())+"/мес.")
+                if(f.expansionDue==null)button(content,"Расширить · +10 / мес. · "+money(f.expansionCost)){
+                    AlertDialog.Builder(this).setTitle("Расширить "+f.name+"?").setMessage("Инвестиция "+money(f.expansionCost)+" · "+f.expansionMonths+" мес.\nДополнительное содержание: "+money(f.expansionOverhead.toLong())+"/мес. после ввода. Текущие мощности продолжат работу.").setNegativeButton("Отмена",null).setPositiveButton("Инвестировать"){_,_->safe{g.expandFacility(f.name);save();refresh();facilityNetwork()}}.show()
+                }
+            }
+        }
         if(g.extendedCatalog){label(content,if(g.regionalLogistics)"Выпуск и раздельные склады предприятий" else "Выпуск по предприятиям · общий склад компании");button(content,"Назначить производство"){siteEditor()};button(content,"Склады и перевозки"){logisticsEditor()}}else label(content,"Снимок на момент открытия. Сборка объединена; дилерские запасы разделены по рынкам.");button(content,"Обновить"){facilityNetwork()}
     }}
     private fun logisticsEditor(){form("Склады и перевозки"){b->val g=game!!

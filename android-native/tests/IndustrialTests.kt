@@ -12,5 +12,30 @@ fun industrialTests(){
     test("migration and legacy country restriction"){val g=ready();g.advance();val p=java.util.Properties().apply{load(java.io.StringReader(g.encode()));setProperty("version","23")};val h=Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString());check(h.cash==g.cash&&h.siteOutput("Мастерская")==null);h.advance();check(h.siteOutput("Мастерская")==h.lastAssemblyOutput);val old=Game(Edition.automotive,"Old",1980,true,Country.DE);check(runCatching{old.buildFacility("Foreign",FacilityKind.ASSEMBLY,Country.US)}.isFailure)}
     test("two models share one site without duplication"){val g=ready();g.create("Second","Автомобиль",listOf(0,0,0,0),9000,10);g.buildFacility("Plant",FacilityKind.ASSEMBLY,Country.DE);repeat(4){g.advance()};g.progress("Second");g.progress("Second");g.configure("Car",9000,15);g.assignSite("Car","Plant");g.assignSite("Second","Plant");g.advance();check(g.siteOutput("Plant")==20&&g.siteOutput("Мастерская")==0&&g.lastAssemblyOutput==20)}
     test("reject corrupted site reports and assignments"){val g=ready();g.advance();val p=java.util.Properties().apply{load(java.io.StringReader(g.encode()));setProperty("po.0.units","11")};val decode={Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString())};check(runCatching{decode()}.isFailure);p.setProperty("po.0.units","10");p.setProperty("plantAssignments","1");p.setProperty("pa.0.model","Car");p.setProperty("pa.0.site","Unknown");check(runCatching{decode()}.isFailure)}
-    println("$passed/7 Industry PASS")
+    test("expansion investment is delayed, paid once and survives save"){
+        val g=game();g.buildFacility("Plant",FacilityKind.ASSEMBLY);check(runCatching{g.expandFacility("Plant")}.isFailure);repeat(4){g.advance()}
+        val control=Game.decode(g.edition,g.encode());val cash=g.cash;g.expandFacility("Plant")
+        check(g.cash==cash-20000L&&g.capacity==30&&g.siteCapacity("Plant")==20)
+        check(runCatching{g.expandFacility("Plant")}.isFailure&&g.cash==cash-20000L)
+        val h=Game.decode(g.edition,g.encode());check(h.facilityProjects==g.facilityProjects)
+        g.advance();h.advance();control.advance();check(g.capacity==30&&g.cash==h.cash&&control.cash-g.cash==20000L)
+        g.advance();h.advance();control.advance();check(g.capacity==40&&g.siteCapacity("Plant")==30&&g.cash==h.cash&&control.cash-g.cash==20500L)
+        check(g.facilityProjects.single().expansionDue==null&&g.facilityProjects.single().expansions==1)
+        check(Game.decode(g.edition,g.encode()).capacity==40)
+    }
+    test("dealer expansion adds local capacity and recurring cost"){
+        val g=game();g.buildFacility("Salon",FacilityKind.DEALER,Country.US);repeat(2){g.advance()}
+        val control=Game.decode(g.edition,g.encode());val cash=g.cash;g.expandFacility("Salon")
+        check(g.cash==cash-8000L&&g.marketCapacity(Country.US)==20)
+        g.advance();control.advance();check(g.marketCapacity(Country.US)==30&&g.dealerCapacity==40&&control.cash-g.cash==8120L)
+        check(Game.decode(g.edition,g.encode()).facilityProjects==g.facilityProjects)
+    }
+    test("v37 facility migration and invalid expansion save"){
+        val g=game();g.buildFacility("Plant",FacilityKind.ASSEMBLY);repeat(4){g.advance()}
+        val p=java.util.Properties().apply{load(java.io.StringReader(g.encode()));setProperty("version","37");remove("facility.0.expansions");remove("facility.0.expansionDue")}
+        fun decode()=Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString())
+        check(decode().capacity==30&&decode().facilityProjects.single().expansions==0)
+        p.setProperty("version","38");p.setProperty("facility.0.expansions","-1");p.setProperty("facility.0.expansionDue","-1");check(runCatching{decode()}.isFailure)
+    }
+    println("$passed/10 Industry PASS")
 }
