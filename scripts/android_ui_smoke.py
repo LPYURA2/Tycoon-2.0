@@ -144,6 +144,8 @@ try:
     click("Купить и открыть конструктор")
     text_node("Создание автомобиля",False)
     text_node("Комплектация автомобиля",False)
+    find(lambda n:n.get("content-desc")=="Автомобиль и характеристики","independent preview pane",False)
+    find(lambda n:n.get("content-desc")=="Выбор и настройка комплектующих","independent configuration pane",False)
     text_node("К расчёту",False)
     text_node("Сохранить черновик",False)
     text_node("Инженерный режим",False)
