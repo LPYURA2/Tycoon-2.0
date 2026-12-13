@@ -4,7 +4,8 @@ on:
     branches: [feature/core-0.9-native-kotlin]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
+  actions: read
 jobs:
   tablet:
     runs-on: ubuntu-latest
@@ -50,3 +51,27 @@ jobs:
           name: automotive-tablet-ui-evidence
           path: dist/android-ui/
           if-no-files-found: warn
+
+      - name: Preserve accepted 0.63 UI evidence in its release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=core-0.63-62aa4c8485f0
+          if ! gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq 'automotive-tablet-ui-evidence.zip'; then
+            mkdir -p dist/accepted-ui-063
+            gh run download 49126406869 -n automotive-tablet-ui-evidence -D dist/accepted-ui-063
+            (cd dist/accepted-ui-063 && zip -q ../automotive-tablet-ui-evidence.zip ./*.png last-hierarchy.xml logcat.txt)
+            gh release upload "$tag" dist/automotive-tablet-ui-evidence.zip
+          fi
+      - name: Preserve successful UI evidence by exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="ui-0.64-${GITHUB_SHA:0:12}"
+          (cd dist/android-ui && zip -q ../automotive-ui-0.64.zip ./*.png last-hierarchy.xml logcat.txt)
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Android UI evidence · ${GITHUB_SHA:0:12}" \
+              --notes "Automotive UI scenario passed on emulator, not physical-device acceptance." \
+              dist/automotive-ui-0.64.zip
+          fi
