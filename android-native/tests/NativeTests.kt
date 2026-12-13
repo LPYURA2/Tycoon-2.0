@@ -55,4 +55,5 @@ fun main() {
     licensedStartTests()
     customerMarketTests()
     internationalMarketTests()
+    historicalWorldTests()
 }
