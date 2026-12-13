@@ -260,6 +260,18 @@ try:
     click("Проекты",False)
     click("Открыть модель")
     click("Рынки")
+    # Section navigation remains stationary while the right-hand content scrolls.
+    nav_before=bounds(text_node("Рынки",False))
+    panel=find(lambda n:n.get("content-desc")=="Содержимое раздела","independent content pane",False)
+    x1,y1,x2,y2=bounds(panel)
+    x=(x1+x2)//2
+    adb("shell","input","swipe",str(x),str(y1+(y2-y1)*3//4),str(x),str(y1+(y2-y1)//4),"450")
+    time.sleep(.5)
+    assert bounds(text_node("Рынки",False))==nav_before
+    text_node("К списку проектов",False)
+    screenshot("12a-fixed-navigation")
+    click("Обзор",False)
+    click("Рынки",False)
     click("Требования рынка")
     click("Подобрать улучшения: Семейные")
     text_node("Развитие под аудиторию",False)
