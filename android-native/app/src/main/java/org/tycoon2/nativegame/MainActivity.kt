@@ -392,12 +392,62 @@ class MainActivity : Activity() {
             }
         };button(b,"К списку проектов"){automotiveProjects()}
     }}
-    private fun automotiveProjects(){form("Проекты"){b->val g=game!!;val row=split(b);val left=column(row,1f);val right=column(row,4f);var filter=0
-        val bar=split(right);currentVehicleDraft(g)?.let{d->label(right,"Черновик: "+d.name.ifBlank{"Без названия"});button(bar,"Продолжить черновик"){automotiveDesigner(draft=d)};button(bar,"Удалить черновик"){AlertDialog.Builder(this).setTitle("Удалить черновик?").setMessage("Начатые исследования и компоненты сохранятся.").setNegativeButton("Отмена",null).setPositiveButton("Удалить"){_,_->safe{g.setVehicleDraft(null);save();automotiveProjects()}}.show()}};button(bar,"Новая модель"){if(currentVehicleDraft(g)!=null){automotiveDesigner(draft=currentVehicleDraft(g))}else if(g.licensedStart&&g.basicManufacturing)starterWorkshop()else if(g.basicManufacturing)automotiveDesigner()else bodyCatalog()};if(simpleCompanyMenus(g))button(bar,"Другие возможности"){advancedCompany()}else{button(bar,"Кузова"){bodyCatalog()};button(bar,"Компоненты"){componentCatalog()}}
-        val rows=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};right.addView(rows);val tabs=mutableListOf<TextView>()
-        fun draw(){tabs.forEachIndexed{i,v->v.setBackgroundColor(if(i==filter)Color.rgb(217,232,226) else Color.TRANSPARENT);v.setTextColor(getColor(if(i==filter)R.color.game_blue else R.color.game_ink))};rows.removeAllViews();val items=g.projects.filter{when(filter){1->it.stage==0;2->it.stage in 1..2;3->it.stage==3;else->true}};if(items.isEmpty())label(rows,"Нет проектов в этом разделе")
-            for(p in items){val line=split(rows);val art=column(line,1f);val details=column(line,2f);val body=g.bodyFor(p.name);if(body!=null){art.addView(BodyPreview(this).apply{update(body.shape,g.gearFor(p.name)?:RunningGear())},LinearLayout.LayoutParams(-1,(140*resources.displayMetrics.density).toInt()))}else if(p.models.first()>=2||g.gearFor(p.name)!=null){art.addView(BodyPreview(this).apply{update(VehicleVisual.stock(p.models[0],p.models[1]),g.gearFor(p.name)?:RunningGear())},LinearLayout.LayoutParams(-1,(140*resources.displayMetrics.density).toInt()))}else illustration(art,p.models.first());label(details,p.name);g.predecessor(p.name)?.let{label(details,"Предшественник: $it")};label(details,listOf("Прототипирование","Готов к анонсу","Анонсирован","Выпущен")[p.stage]);if(g.extendedCatalog)button(details,"Открыть модель"){modelWorkspace(p.name)};g.vehicleEstimate(p.name)?.let{label(details,"${it.segment(p.price,g.referencePrice)} · ${it.power} л.с. · ${it.mass} кг")};if(p.stage==3){label(details,"Продано ${p.sold} · цена ${money((p.price).toLong())}");button(details,"Тираж и продажи"){productionEdit(p.name)};if(g.extendedCatalog)button(details,"Оценка рынка"){modelLifecycle(p.name)};button(details,"Новая модель на этой базе"){automotiveDesigner(basedOn=p.name)};if(g.starterChoice)button(details,"Исследования и свои детали"){automotiveLearning(1)}}else if(p.stage in 1..2)button(details,if(p.stage==1&&!g.basicManufacturing)"Анонсировать" else "Выпустить"){if(g.extendedCatalog&&g.basicManufacturing){launchSetup(p.name);return@button};if(p.stage==1&&g.basicManufacturing)g.launchBasic(p.name)else g.progress(p.name);save();refresh();automotiveProjects()};divider(rows)}
-        };listOf("Все проекты","В разработке","Готовые прототипы","Выпущенные модели").forEachIndexed{i,title->tabs+=tab(left,title,i==0){filter=i;draw()}};draw()
+    private fun automotiveProjects(initial:Int=0){form("Проекты",fixedBody=true){b->
+        val g=game!!;val projects=g.projects
+        val bar=split(b)
+        button(bar,"Новая модель"){if(currentVehicleDraft(g)!=null)automotiveDesigner(draft=currentVehicleDraft(g))else if(g.licensedStart&&g.basicManufacturing)starterWorkshop()else if(g.basicManufacturing)automotiveDesigner()else bodyCatalog()}
+        if(simpleCompanyMenus(g))button(bar,"Другие возможности"){advancedCompany()}else{button(bar,"Кузова"){bodyCatalog()};button(bar,"Компоненты"){componentCatalog()}}
+        currentVehicleDraft(g)?.let{d->
+            val draft=split(b);val info=column(draft,2f);heading(info,"Черновик");label(info,d.name.ifBlank{"Без названия"})
+            val actions=column(draft,2f);button(actions,"Продолжить черновик"){automotiveDesigner(draft=d)}
+            button(actions,"Удалить черновик"){AlertDialog.Builder(this).setTitle("Удалить черновик?").setMessage("Начатые исследования и компоненты сохранятся.").setNegativeButton("Отмена",null).setPositiveButton("Удалить"){_,_->safe{g.setVehicleDraft(null);save();automotiveProjects(initial)}}.show()}
+        }
+        val stats=split(b)
+        for((title,n) in listOf("В разработке" to projects.count{it.stage==0},"Готовые прототипы" to projects.count{it.stage in 1..2},"Выпущенные модели" to projects.count{it.stage==3})){
+            val cell=column(stats,1f);label(cell,title+" · "+n)
+        }
+        divider(b)
+        section(b,listOf("Все проекты","В разработке","Готовые прототипы","Выпущенные модели"),initial,fixed=true){filter,right->
+            val items=g.projects.filter{when(filter){1->it.stage==0;2->it.stage in 1..2;3->it.stage==3;else->true}}
+            if(items.isEmpty())label(right,when(filter){1->"Нет моделей в разработке.";2->"Нет готовых прототипов.";3->"Здесь появятся выпущенные автомобили.";else->"Начните с создания первой модели."})
+            for(p in items){
+                val line=split(right);val art=column(line,1f);val details=column(line,2f)
+                val body=g.bodyFor(p.name)
+                if(body!=null||p.models.first()>=2||g.gearFor(p.name)!=null){
+                    val shape=body?.shape?:VehicleVisual.stock(p.models[0],p.models[1])
+                    art.addView(BodyPreview(this).apply{update(shape,g.gearFor(p.name)?:RunningGear())},LinearLayout.LayoutParams(-1,(140*resources.displayMetrics.density).toInt()))
+                }else illustration(art,p.models.first())
+                heading(details,p.name)
+                g.predecessor(p.name)?.let{label(details,"Предшественник: $it")}
+                label(details,listOf("Прототипирование","Готов к анонсу","Анонсирован","Выпущен")[p.stage])
+                g.vehicleEstimate(p.name)?.let{label(details,"${it.segment(p.price,g.referencePrice)} · ${it.power} л.с. · ${it.mass} кг")}
+                if(p.stage==0){
+                    val remaining=(p.due-g.month).coerceIn(0,2)
+                    valueRow(details,"Разработка",((2-remaining)*50).toString()+"% · "+remaining+" мес.")
+                    details.addView(ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=2;progress=2-remaining},LinearLayout.LayoutParams(-1,12))
+                }
+                if(p.stage==3){
+                    valueRow(details,"Цена",money(p.price.toLong()))
+                    valueRow(details,"Выпуск / продажи за месяц","${g.modelProduced(p.name)?:0} / ${p.lastSold}")
+                    valueRow(details,"Продано за всё время",p.sold.toString())
+                    if(g.extendedCatalog)valueRow(details,"Запас готовых машин",g.finishedStock(p.name).toString())
+                }
+                val actions=split(details)
+                if(g.extendedCatalog)button(actions,"Открыть модель"){modelWorkspace(p.name)}
+                if(p.stage==3){
+                    button(actions,"Тираж и продажи"){productionEdit(p.name)}
+                    val more=split(details)
+                    if(g.extendedCatalog)button(more,"Оценка рынка"){modelLifecycle(p.name)}
+                    button(more,"Новая модель на этой базе"){automotiveDesigner(basedOn=p.name)}
+                    if(g.starterChoice)button(details,"Исследования и свои детали"){automotiveLearning(1)}
+                }else if(p.stage in 1..2)button(actions,if(p.stage==1&&!g.basicManufacturing)"Анонсировать" else "Выпустить"){
+                    if(g.extendedCatalog&&g.basicManufacturing){launchSetup(p.name);return@button}
+                    if(p.stage==1&&g.basicManufacturing)g.launchBasic(p.name)else g.progress(p.name)
+                    save();refresh();automotiveProjects(filter)
+                }
+                divider(right)
+            }
+        }
     }}
     private var captureActiveDraft:(()->Unit)?=null
     private fun currentVehicleDraft(g:Game)=g.vehicleDraft
