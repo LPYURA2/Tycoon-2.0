@@ -347,6 +347,12 @@ if __name__ == "__main__":
         # Campaign is paid from the real company balance; normal calendar produces the report.
         click("Проекты",False)
         click("Открыть модель")
+        click("Обслуживание автомобилей")
+        text_node("Обслуживание автомобилей",False)
+        click("Включить обслуживание")
+        text_node("Включены в программу")
+        screenshot("12-service-program")
+        click("К модели",False)
         click("Рынки")
         # Section navigation remains stationary while the right-hand content scrolls.
         nav_before=bounds(text_node("Рынки",False))

@@ -450,7 +450,7 @@ class MainActivity : Activity() {
                     valueRow(info,"Цена",money(p.price.toLong()));valueRow(info,"Продано за всё время",p.sold.toString())
                     if(p.stage==0)label(right,"До готовности прототипа: ${maxOf(0,p.due-g.month)} мес.")
                     if(p.stage in 1..2)button(right,if(p.stage==1&&!g.basicManufacturing)"Анонсировать" else "Выпустить"){if(g.extendedCatalog&&g.basicManufacturing){launchSetup(name);return@button};if(p.stage==1&&g.basicManufacturing)g.launchBasic(name)else g.progress(name);save();refresh();modelWorkspace(name)}
-                    if(p.stage==3){valueRow(right,"Выпуск / продажи за месяц","${s.made?:0} / ${p.lastSold}");valueRow(right,"Готовые машины",s.stock.toString());button(right,"Настроить цену и выпуск"){productionEdit(name,fromModel=true)}}
+                    if(p.stage==3){valueRow(right,"Выпуск / продажи за месяц","${s.made?:0} / ${p.lastSold}");valueRow(right,"Готовые машины",s.stock.toString());button(right,"Настроить цену и выпуск"){productionEdit(name,fromModel=true)};if(g.extendedCatalog&&g.historical)button(right,"Обслуживание автомобилей"){serviceProgram(name)}}
                     for(signal in CompanyPulse.current(g).filter{it.model==name})label(right,signal.detail)
                 }
                 1->{
@@ -1155,6 +1155,23 @@ class MainActivity : Activity() {
     private fun automotiveBuyParts(){form("Закупка комплектующих"){b->val g=game!!;val catalog=g.catalog();val row=split(b);val left=column(row,2f);val right=column(row,1f);heading(left,"Каталог комплектующих");heading(right,"Закупка");if(g.extendedCatalog&&!g.independentSuppliers)button(left,"Открыть независимых поставщиков"){g.enableIndependentSuppliers();save();refresh();automotiveBuyParts()};if(catalog.isEmpty()){label(left,"Нет доступных позиций");return@form};val tabs=mutableListOf<TextView>();var selected=0
         fun show(){tabs.forEachIndexed{i,v->v.setBackgroundColor(if(i==selected)Color.rgb(217,232,226) else Color.TRANSPARENT)};right.removeAllViews();val(id,price,stock)=g.catalog().first{it.first==catalog[selected].first};heading(right,g.catalogLabel(id));val quotes=g.supplierQuotes(id);label(right,"Поставщики · цена / запас");for(q in quotes)valueRow(right,q.seller+" · "+g.territoryName(q.country),money(q.price.toLong())+" / "+q.stock);val supplier=choose(right,listOf("Автоматически · выгодная цена")+quotes.map{it.seller});valueRow(right,"У вас",g.inventory(id).toString());val qty=input(right,"Целевой запас",maxOf(10,g.inventory(id)).toString(),true);val limit=input(right,"Максимальная цена (USD)",price.toString(),true);button(right,"Закупить"){val units=if(supplier.selectedItemPosition==0)g.buy(id,qty.text.toString().toInt(),limit.text.toString().toInt())else g.buyFrom(quotes[supplier.selectedItemPosition-1].seller,id,qty.text.toString().toInt(),limit.text.toString().toInt());save();refresh();Toast.makeText(this,"Куплено: $units шт.",Toast.LENGTH_SHORT).show();show()}}
         catalog.forEachIndexed{i,(id,price,_)->tabs+=tab(left,"${g.catalogLabel(id)} · ${money(price.toLong())}",i==0){selected=i;show()}};show();divider(b);button(b,"К производству"){automotiveProduction()}
+    }}
+    private fun serviceProgram(name:String){form("Обслуживание автомобилей",freezeClock=true,pinFooter=true){b->
+        val g=game!!;val state=g.serviceStatus(name);heading(b,name)
+        label(b,"Программа бесплатного планового обслуживания через 6 игровых месяцев после розничной продажи. Производитель оплачивает услугу. Это не моделирование поломок или гарантии.")
+        valueRow(b,"Новые продажи",if(state.enabled)"Включены в программу"else "Без программы")
+        valueRow(b,"Расчётная стоимость на автомобиль",money(g.serviceUnitCost(name).toLong()))
+        valueRow(b,"Обещано обслуживания",state.promised.toString())
+        valueRow(b,"Обслужено",state.completed.toString())
+        valueRow(b,"Ожидает обслуживания",state.outstanding.toString())
+        valueRow(b,"Просрочено",state.overdue(g.month).toString())
+        valueRow(b,"Обязательства по расходам",money(state.outstandingCost))
+        valueRow(b,"Уже оплачено",money(state.spent))
+        for(c in state.pending.take(12))valueRow(b,eventDate(c.due),"${c.units} авто · "+money(c.units.toLong()*c.unitCost))
+        if(state.pending.size>12)label(b,"Первые 12 периодов; итоги учитывают все обязательства.")
+        label(b,"Отключение действует только на новые продажи. Старые обязательства сохраняются; при нехватке средств выполняются позднее.")
+        button(b,if(state.enabled)"Отключить для новых продаж"else "Включить обслуживание"){g.setServiceProgram(name,!state.enabled);save();serviceProgram(name)}
+        button(b,"К модели",primary=false){modelWorkspace(name)}
     }}
     private fun modelWholesale(name:String){form("Оптовые продажи модели",freezeClock=true,pinFooter=true){b->
         val g=game!!;val p=g.projects.first{it.name==name&&it.stage==3}
