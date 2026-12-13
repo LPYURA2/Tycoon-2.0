@@ -70,4 +70,5 @@ fun main() {
     automotiveJourneyTests()
     designerReadinessTests()
     operatingPlannerTests()
+    designerComparisonTests()
 }
