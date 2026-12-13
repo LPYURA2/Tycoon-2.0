@@ -74,4 +74,5 @@ fun main() {
     enginePresetTests()
     bodyFinishTests()
     modelRetailMarketTests()
+    marketingTests()
 }

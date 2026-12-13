@@ -356,7 +356,7 @@ class MainActivity : Activity() {
                     button(right,"Предприятия"){facilityNetwork()};if(g.regionalLogistics)button(right,"Склады и перевозки"){logisticsEditor()}
                 }
                 2->{
-                    valueRow(right,"Розничные продажи за месяц",s.retail.toString());valueRow(right,"Всего с оптом",p.lastSold.toString());valueRow(right,"Режим рынков",g.retailMarketsFor(name)?.let{if(it.isEmpty())"Без розницы" else it.joinToString{c->g.territoryName(c)}}?:"Все действующие");button(right,"Выбрать рынки"){modelRetailMarkets(name)}
+                    valueRow(right,"Розничные продажи за месяц",s.retail.toString());valueRow(right,"Всего с оптом",p.lastSold.toString());valueRow(right,"Режим рынков",g.retailMarketsFor(name)?.let{if(it.isEmpty())"Без розницы" else it.joinToString{c->g.territoryName(c)}}?:"Все действующие");button(right,"Выбрать рынки"){modelRetailMarkets(name)};if(p.stage==3&&g.customerMarkets){button(right,"Маркетинг модели"){modelMarketing(name)}}
                     for(m in s.markets){heading(right,g.territoryName(m.country));valueRow(right,"Продажи модели",if(g.retailMarketEnabled(name,m.country))"Разрешены" else "Остановлены");valueRow(right,"Запас модели у дилеров",m.stock.toString());valueRow(right,"Груз в пути",m.incoming.toString());valueRow(right,"Общая мощность сети",m.capacity.toString());valueRow(right,"Ориентир цены",money(g.marketReference(m.country).toLong()))
                         for((group,score) in g.customerAppeal(name,m.country))valueRow(right,group.title,"$score / 100")
                         button(right,"Требования рынка"){modelLifecycle(name,m.country,true)}
@@ -752,6 +752,22 @@ class MainActivity : Activity() {
     private fun modelRetailMarkets(name:String){form("Рынки модели",freezeClock=true,pinFooter=true){b->
         val g=game!!;heading(b,name);val selection=retailMarketPicker(b,g,name)
         val actions=split(b);button(actions,"Назад"){modelWorkspace(name,2)};button(actions,"Применить"){g.setRetailMarkets(name,selection());save();refresh();modelWorkspace(name,2)}
+    }}
+    private fun modelMarketing(name:String){form("Маркетинг модели",freezeClock=true,pinFooter=true){b->
+        val g=game!!;heading(b,name);valueRow(b,"Бюджет компании",money(g.cash))
+        label(b,"Реклама повышает заметность автомобиля среди выбранной аудитории. Не меняет качество, цену, запасы и предельный спрос.")
+        for(c in g.campaigns(name)){
+            heading(b,g.territoryName(c.country)+" · "+c.audience.title)
+            valueRow(b,"Оплачено",money(c.budget));valueRow(b,"Осталось месяцев",(c.end-g.month).coerceAtLeast(0).toString())
+            valueRow(b,"Заметность в текущем месяце","+ "+g.marketingLift(name,c.country,c.audience)+"%")
+        }
+        val markets=g.marketingCountries(name)
+        if(markets.isEmpty()){label(b,"Нет доступного розничного рынка. Откройте сеть и разрешите продажи модели.");button(b,"Назад"){modelWorkspace(name,2)};return@form}
+        heading(b,"Новая кампания");label(b,"Страна");val market=choose(b,markets.map{g.territoryName(it)})
+        label(b,"Аудитория");val audience=choose(b,CustomerGroup.entries.map{it.title})
+        val budget=input(b,"Бюджет за весь срок (USD)", "1000",true,true);val duration=input(b,"Месяцев (1–12)","3",true,true)
+        label(b,"Бюджет списывается один раз при запуске. Реклама начнётся в следующем игровом месяце. Отключение рынка не возвращает деньги. Продажи не гарантированы.")
+        val actions=split(b);button(actions,"Назад"){modelWorkspace(name,2)};button(actions,"Запустить кампанию"){g.startMarketing(name,markets[market.selectedItemPosition],CustomerGroup.entries[audience.selectedItemPosition],budget.text.toString().toLong(),duration.text.toString().toInt());save();refresh();modelMarketing(name)}
     }}
     private fun launchSetup(name:String){form("Подготовка выпуска",freezeClock=true,pinFooter=true){b->
         val g=game!!;val p=g.projects.first{it.name==name};require(p.stage in 1..2)

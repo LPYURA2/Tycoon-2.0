@@ -63,13 +63,13 @@ jobs:
         run: |
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
-          tag="core-0.73-${GITHUB_SHA:0:12}"
+          tag="core-0.74-${GITHUB_SHA:0:12}"
           mkdir -p evidence
           gh run download "$GITHUB_RUN_ID" --repo "$repo" -n automotive-tablet-ui-evidence -D evidence
-          (cd evidence && zip -q ../automotive-ui-0.73.zip ./*.png last-hierarchy.xml logcat.txt)
+          (cd evidence && zip -q ../automotive-ui-0.74.zip ./*.png last-hierarchy.xml logcat.txt)
           for attempt in $(seq 1 24); do
             if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
-              gh release upload "$tag" --repo "$repo" automotive-ui-0.73.zip
+              gh release upload "$tag" --repo "$repo" automotive-ui-0.74.zip
               exit 0
             fi
             sleep 10

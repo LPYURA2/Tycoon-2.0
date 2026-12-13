@@ -3,7 +3,7 @@
 **Актуальная рабочая ветка:** `feature/core-0.9-native-kotlin`. Automotive Empire first, затем Technology Empire. Main — проверенная основа, не менять.
 
 - [HANDOFF.md](HANDOFF.md) — актуальная точка продолжения, решения, ограничения и следующая задача.
-- [Концепция](docs/CONCEPT.md), [принципы UI](docs/UI-PRINCIPLES.md), [Core 0.73](docs/MODEL-MARKETS-0.73.md).
+- [Концепция](docs/CONCEPT.md), [принципы UI](docs/UI-PRINCIPLES.md), [Core 0.74](docs/MARKETING-0.74.md), [Core 0.73](docs/MODEL-MARKETS-0.73.md).
 - [GitHub Actions](https://github.com/LPYURA2/Tycoon-2.0/actions) — фактические результаты проверок.
 - [GitHub Releases](https://github.com/LPYURA2/Tycoon-2.0/releases) — проверенные комплекты и APK, публикация по SHA с 0.59.
 - [Figma](https://www.figma.com/design/KRUaiy0lVt0pJMOPmTV0SK) — исходный дизайн, дополнять без разрушения утверждённых экранов.
