@@ -233,11 +233,53 @@ class MainActivity : Activity() {
         button(right,"Начать разработку"){val n=quantity.text.toString().toInt();val pl=plan.text.toString().toInt();val pr=price.text.toString().toInt();require(n in 1..1000000&&pl in 1..10000&&pr in 1..1000000);val model=name.text.toString().trim();g.create(model,"Автомобиль",g.blueprintModels(ids[body.selectedItemPosition]),pr,pl,gear=RunningGear());g.configureSeries(model,pr,pl,n);save();refresh();modelWorkspace(model)}
         button(right,"Полный конструктор"){automotiveDesigner(ids[body.selectedItemPosition])};button(right,"Все возможности"){advancedCompany()}
     }}
-    private fun automotiveLearning(initial:Int=0){form("Исследования и разработки"){b->val g=game!!;val roles=g.roles("Автомобиль")
+    private fun technologyTree(b:LinearLayout,g:Game,initialRole:String="Двигатель",initialTechnique:EngineTechnique?=null){
+        heading(b,"Инженерные технологии")
+        label(b,"Сначала базовое семейство, затем конкретные инженерные решения. Выберите узел, чтобы увидеть условия и стоимость.")
+        val switch=split(b);val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};b.addView(content)
+        var role=initialRole;var selected=initialTechnique
+        fun state(n:TechniqueNode)=when(n.state){
+            TechniqueState.MASTERED->"Освоено"
+            TechniqueState.IN_PROGRESS->"В работе · "+n.remaining+" мес."
+            TechniqueState.NEED_ERA->"Доступно с "+(g.startYear+n.earliestMonth/12)+" г."
+            TechniqueState.NEED_BASE->"Требуется базовое семейство"
+            TechniqueState.NEED_TECHNIQUE->"Требуется "+(n.prerequisite?.title?:"")
+            TechniqueState.AVAILABLE->money(n.technique.cost)+" · "+n.technique.months+" мес."
+        }
+        fun draw(){
+            content.removeAllViews()
+            val nodes=TechniqueTree.nodes(g,role);val base=EngineeringRoadmap.research(g,role,0)
+            heading(content,role);label(content,"Базовое семейство: "+familyResearchText(g,base))
+            if(base.status==StudyStatus.AVAILABLE)button(content,"Освоить базовое семейство · "+money(base.cost)){g.study(role,0);save();refresh();automotiveLearning(6,role,selected)}
+            val detail=nodes.firstOrNull{it.technique==selected}
+            if(detail!=null){
+                divider(content);heading(content,detail.technique.title);label(content,state(detail))
+                valueRow(content,"Стоимость / срок",money(detail.technique.cost)+" / "+detail.technique.months+" мес.")
+                detail.prerequisite?.let{label(content,"Предварительное исследование: "+it.title)}
+                if(detail.state==TechniqueState.AVAILABLE)button(content,"Освоить технологию"){g.studyTechnique(detail.technique);save();refresh();automotiveLearning(6,role,selected)}
+                if(detail.state==TechniqueState.MASTERED)button(content,if(role=="Двигатель")"Создать двигатель" else "Создать трансмиссию"){if(role=="Двигатель")engineEditor()else transmissionEditor()}
+            }
+            divider(content)
+            for(branch in TechniqueTree.branches(g,role)){
+                val row=split(content);val left=column(row,1f);val right=column(row,1f)
+                fun tile(parent:LinearLayout,n:TechniqueNode){
+                    val v=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(8,8,8,8);background=android.graphics.drawable.GradientDrawable().apply{setColor(if(n.state==TechniqueState.MASTERED)Color.rgb(217,232,226)else Color.WHITE);setStroke(1,Color.rgb(197,209,213));cornerRadius=4*resources.displayMetrics.density}}
+                    parent.addView(v,LinearLayout.LayoutParams(-1,-2))
+                    label(v,n.technique.title);label(v,state(n));button(v,if(selected==n.technique)"Выбрано" else "Подробнее"){selected=n.technique;draw()}
+                }
+                tile(left,branch.root)
+                if(branch.children.isNotEmpty())for(child in branch.children){label(right,"→  Зависимое исследование");tile(right,child)}
+            }
+            label(content,"Готовые детали поставщика приобретаются отдельно. Освоение технологий не меняет ранее выпущенные модели.")
+        }
+        for(r in listOf("Двигатель","Трансмиссия"))button(switch,r){role=r;selected=null;draw()}
+        draw()
+    }
+    private fun automotiveLearning(initial:Int=0,treeRole:String="Двигатель",treeSelected:EngineTechnique?=null){form("Исследования и разработки",freezeClock=game!!.extendedCatalog){b->val g=game!!;val roles=g.roles("Автомобиль")
         section(b,listOf("Лицензии","Освоение")+roles+listOf("Инженерия"),initial){index,right->
             when(index){
                 0->{heading(right,"Лицензии · готовые конструкции");label(right,"Лицензия позволяет выпускать базовую модель. Изучение её узлов открывает собственные разработки.");for(m in g.availableModels("Кузов")){valueRow(right,g.partLabel("Кузов",m),if(m in g.ownedBodies)"Приобретена" else money(g.bodyRightCost(m)));if(m in g.starterBlueprints)label(right,g.parts("Автомобиль",g.blueprintModels(m)).drop(1).joinToString(" · "){it.model});if(m !in g.ownedBodies)button(right,"Купить лицензию"){g.buyBody(m);save();refresh();automotiveLearning(index)};divider(right)}}
-                6->{heading(right,"Инженерные технологии");label(right,"Освойте базовое семейство, затем конкретные конструкции и новые технологии. Доступность зависит от эпохи.");for(t in EngineTechnique.entries){val due=g.techniqueDue(t);valueRow(right,t.title,when{g.techniqueReady(t)->"Освоено";due!=null->"В работе · ${due-g.month} мес.";g.techniqueAvailable(t)->"Доступно";else->"Нужно освоить семейство / эпоха"});if(due==null&&g.techniqueAvailable(t))button(right,"Освоить · ${money(t.cost)} · ${t.months} мес."){g.studyTechnique(t);save();refresh();automotiveLearning(index)};divider(right)}}
+                6->{if(g.extendedCatalog)technologyTree(right,g,treeRole,treeSelected)else label(right,"Инженерные технологии расширенного каталога недоступны в этой кампании.")}
                 else->{val chosen=if(index==1)null else roles[index-2];heading(right,chosen?:"Освоение известных конструкций");label(right,"Лицензия не равна инженерному знанию. Осваивайте нужные семейства, чтобы создать собственные детали.");val steps=g.researchPath().filter{chosen==null||it.role==chosen}.sortedWith(compareByDescending<ResearchStep>{it.licensed}.thenBy{roles.indexOf(it.role)}.thenBy{it.model});for(x in steps){valueRow(right,x.role+" · "+g.partLabel(x.role,x.model),when{ x.mastered->"Освоено";x.due!=null->"В работе · ${x.due-g.month} мес.";x.licensed->if(x.canStudy)"По лицензии · можно изучить" else "По лицензии · нужна база";else->"Не освоено"});if(x.canStudy)button(right,"Освоить · ${money(g.studyCost(x.role,x.model))} · ${g.studyMonths(x.model)} мес."){g.study(x.role,x.model);save();refresh();automotiveLearning(index)}else if(x.due==null&&!x.mastered)label(right,if(x.role=="Кузов")"Сначала приобретите лицензию" else "Сначала освойте базовое семейство");divider(right)};if(g.extendedCatalog&&g.canDevelopAny("Двигатель"))button(right,"Создать свой двигатель"){engineEditor()};if(g.extendedCatalog&&g.canDevelopAny("Трансмиссия"))button(right,"Создать свою трансмиссию"){transmissionEditor()};if(g.canDevelopAny())button(right,"Собственные компоненты"){componentCatalog()}}
             }
         }

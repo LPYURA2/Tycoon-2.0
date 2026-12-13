@@ -62,4 +62,5 @@ fun main() {
     companyPulseTests()
     modelWorkspaceTests()
     engineeringRoadmapTests()
+    techniqueTreeTests()
 }
