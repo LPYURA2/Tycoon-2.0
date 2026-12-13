@@ -33,5 +33,16 @@ fun operatingPlannerTests(){
         val h=Game.decode(g.edition,g.encode())
         check(OperatingPlanner.preview(h,"Car",7000,10,null,5,20)==a)
     }
-    println("$passed/3 Operating planner PASS")
+    test("network overview distinguishes requested, adjusted and shared capacity"){
+        val g=game();g.setStockTarget("Car",0)
+        val before=g.cash;val a=ProductionNetworkReader.read(g)
+        check(a.requested==10L&&a.adjusted==0L&&a.staffed==10&&a.finished==g.finishedStock("Car"))
+        g.setStockTarget("Car",null);g.updateSeries("Car",5500,25,null)
+        val b=ProductionNetworkReader.read(g)
+        check(b.requested==25L&&b.adjusted==25L&&b.capacityShortfall==15L&&g.cash==before)
+        g.advance();val c=ProductionNetworkReader.read(g)
+        check(c.actual==g.lastAssemblyOutput&&c.finished==g.finishedStock("Car")&&c.retail+c.wholesale==g.projects.single().lastSold.toLong())
+        check(ProductionNetworkReader.read(Game.decode(g.edition,g.encode()))==c)
+    }
+    println("$passed/4 Operating planner PASS")
 }

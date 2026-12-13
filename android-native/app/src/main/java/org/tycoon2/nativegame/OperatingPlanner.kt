@@ -31,3 +31,21 @@ object OperatingPlanner{
         return OperatingPreview(plan,output,stock,e.unitCost,price,100,localSales,800L+ready.sumOf{it.runningCost.toLong()})
     }
 }
+
+/** A current network snapshot; requested volume is not a forecast of actual assembly. */
+data class ProductionNetworkSnapshot(
+    val equipment:Int,val staffed:Int,val actual:Int?,val requested:Long,val adjusted:Long,
+    val finished:Long,val retail:Long,val wholesale:Long
+){
+    val capacityShortfall get()=(adjusted-staffed).coerceAtLeast(0)
+}
+object ProductionNetworkReader{
+    fun read(g:Game):ProductionNetworkSnapshot{
+        require(g.extendedCatalog&&g.historical)
+        val models=g.projects.filter{it.stage==3}
+        val retail=models.sumOf{g.retailLast(it.name).toLong()}
+        return ProductionNetworkSnapshot(g.capacity,g.staffedAssemblyCapacity,g.lastAssemblyOutput,
+            models.sumOf{it.plan.toLong()},models.sumOf{g.operatingPlan(it.name).toLong()},
+            models.sumOf{g.finishedStock(it.name)},retail,models.sumOf{(it.lastSold-g.retailLast(it.name)).coerceAtLeast(0).toLong()})
+    }
+}

@@ -206,6 +206,12 @@ try:
     assert int(saved()["p.0.stockTarget"])>=0
     wait_saved(lambda s:int(s["p.0.sold"])>0,80)
     screenshot("07-first-sale")
+    click("Заводы",False)
+    text_node("Производство",False)
+    text_node("Все предприятия",False)
+    text_node("Готовый запас",False)
+    screenshot("07a-production-overview")
+    click("‹  Офис",False)
     print("ANDROID_UI_FIRST_CAR_PASS: licence, constructor, persistent draft, prototype, launch and sale",flush=True)
     # Continue the same campaign without editing the saved game or speeding up time.
     click("Проекты",False)
