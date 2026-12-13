@@ -356,8 +356,8 @@ class MainActivity : Activity() {
                     button(right,"Предприятия"){facilityNetwork()};if(g.regionalLogistics)button(right,"Склады и перевозки"){logisticsEditor()}
                 }
                 2->{
-                    valueRow(right,"Розничные продажи за месяц",s.retail.toString());valueRow(right,"Всего с оптом",p.lastSold.toString())
-                    for(m in s.markets){heading(right,g.territoryName(m.country));valueRow(right,"Запас модели у дилеров",m.stock.toString());valueRow(right,"Груз в пути",m.incoming.toString());valueRow(right,"Общая мощность сети",m.capacity.toString());valueRow(right,"Ориентир цены",money(g.marketReference(m.country).toLong()))
+                    valueRow(right,"Розничные продажи за месяц",s.retail.toString());valueRow(right,"Всего с оптом",p.lastSold.toString());valueRow(right,"Режим рынков",g.retailMarketsFor(name)?.let{if(it.isEmpty())"Без розницы" else it.joinToString{c->g.territoryName(c)}}?:"Все действующие");button(right,"Выбрать рынки"){modelRetailMarkets(name)}
+                    for(m in s.markets){heading(right,g.territoryName(m.country));valueRow(right,"Продажи модели",if(g.retailMarketEnabled(name,m.country))"Разрешены" else "Остановлены");valueRow(right,"Запас модели у дилеров",m.stock.toString());valueRow(right,"Груз в пути",m.incoming.toString());valueRow(right,"Общая мощность сети",m.capacity.toString());valueRow(right,"Ориентир цены",money(g.marketReference(m.country).toLong()))
                         for((group,score) in g.customerAppeal(name,m.country))valueRow(right,group.title,"$score / 100")
                         button(right,"Требования рынка"){modelLifecycle(name,m.country,true)}
                     }
@@ -728,16 +728,37 @@ class MainActivity : Activity() {
         else->{heading(right,"Склад и сбыт");valueRow(right,"Мощность сети","${g.dealerCapacity} / мес.");button(right,"Управлять сбытом"){dealer()};button(right,"Мировой рынок"){if(g.home==Country.LOCAL)marketOverview()else worldMarket()}}
         }
     }}}
+    private fun retailMarketPicker(parent:LinearLayout,g:Game,name:String):()->Set<Country>?{
+        heading(parent,"Рынки сбыта")
+        val previous=g.retailMarketsFor(name)
+        val available=(listOf(g.home)+g.marketCountries().filter{g.marketCapacity(it)>0}+previous.orEmpty()).distinct()
+        val checks=linkedMapOf<Country,android.widget.CheckBox>()
+        val auto=android.widget.CheckBox(this).apply{text="Все действующие рынки";isChecked=previous==null;setTextColor(getColor(R.color.game_ink));parent.addView(this)}
+        for(c in available){
+            val cap=g.marketCapacity(c)
+            val item=android.widget.CheckBox(this).apply{
+                text=g.territoryName(c)+" · "+if(cap>0)"$cap авто/мес." else "Нет действующей сети"
+                isChecked=previous?.contains(c)?:true
+                isEnabled=!auto.isChecked
+                setTextColor(getColor(R.color.game_ink))
+                parent.addView(this)
+            };checks[c]=item
+        }
+        auto.setOnCheckedChangeListener{_,checked->checks.values.forEach{it.isEnabled=!checked}}
+        label(parent,"Отключённые рынки не получают новые машины и не продают остатки этой модели. Запасы и ранее отправленные грузы сохраняются. Без выбранных стран возможен оптовый сбыт.")
+        label(parent,"Для новых стран нужна дилерская сеть. При автоматическом выборе будущие сети подключаются сами.")
+        return {if(auto.isChecked)null else checks.filterValues{it.isChecked}.keys.toSet()}
+    }
+    private fun modelRetailMarkets(name:String){form("Рынки модели",freezeClock=true,pinFooter=true){b->
+        val g=game!!;heading(b,name);val selection=retailMarketPicker(b,g,name)
+        val actions=split(b);button(actions,"Назад"){modelWorkspace(name,2)};button(actions,"Применить"){g.setRetailMarkets(name,selection());save();refresh();modelWorkspace(name,2)}
+    }}
     private fun launchSetup(name:String){form("Подготовка выпуска",freezeClock=true,pinFooter=true){b->
         val g=game!!;val p=g.projects.first{it.name==name};require(p.stage in 1..2)
         val row=split(b);val left=column(row,1f);val right=column(row,1f)
         heading(left,name);label(left,"Прототип готов. Настройте выпуск и продажи.")
         val shape=g.bodyFor(name)?.shape?:VehicleVisual.stock(p.models[0],p.models[1]);left.addView(BodyPreview(this).apply{update(shape,g.gearFor(name)?:RunningGear())},LinearLayout.LayoutParams(-1,(175*resources.displayMetrics.density).toInt()))
-        heading(left,"Доступные рынки")
-        for(c in (listOf(g.home)+g.marketCountries().filter{it!=g.home&&g.marketCapacity(it)>0}).distinct()){
-            valueRow(left,g.territoryName(c),"${g.marketCapacity(c)} авто/мес.")
-        }
-        label(left,"Сбыт использует действующую сеть дилеров. Для выхода в другие страны откройте дилерские центры в разделе рынка.")
+        val selection=retailMarketPicker(left,g,name)
         val price=input(right,"Цена продажи (USD)",p.price.toString(),true,true)
         val plan=input(right,"Выпуск в месяц",p.plan.toString(),true,true)
         val batch=g.batchFor(name);label(right,"Режим выпуска")
@@ -758,7 +779,7 @@ class MainActivity : Activity() {
         mode.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{override fun onItemSelected(p:AdapterView<*>?,v:View?,position:Int,id:Long){update()};override fun onNothingSelected(p:AdapterView<*>?){}}
         update()
         val bottom=split(b);button(bottom,"К проектам"){automotiveProjects()}
-        button(bottom,"Начать продажи"){val pr=price.text.toString().toInt();val pl=plan.text.toString().toInt();val n=if(mode.selectedItemPosition==1)qty.text.toString().toInt().also{require(it in 1..1000000)}else null;g.configureSeries(name,pr,pl,n);if(p.stage==1)g.launchBasic(name)else g.progress(name);save();refresh();close()}
+        button(bottom,"Начать продажи"){val pr=price.text.toString().toInt();val pl=plan.text.toString().toInt();val n=if(mode.selectedItemPosition==1)qty.text.toString().toInt().also{require(it in 1..1000000)}else null;g.configureSeries(name,pr,pl,n);g.setRetailMarkets(name,selection());if(p.stage==1)g.launchBasic(name)else g.progress(name);save();refresh();close()}
     }}
     private fun productionEdit(name:String,fromReview:Boolean=false,fromModel:Boolean=false){form("Тираж и продажи",freezeClock=true){b->val g=game!!;val p=g.projects.first{it.name==name};heading(b,p.name)
         val price=input(b,"Цена продажи (USD)",p.price.toString(),true,true);val plan=input(b,"Выпуск в месяц",p.plan.toString(),true,true);valueRow(b,"Мощность общей сети",g.capacity.toString());valueRow(b,"Розничная цена рынка",money(g.referencePrice.toLong()));valueRow(b,"Выпущено / продано за прошлый месяц","${g.modelProduced(name)?.toString()?:"—"} / ${g.retailLast(name)}")

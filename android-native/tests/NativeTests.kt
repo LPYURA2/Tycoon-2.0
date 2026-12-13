@@ -73,4 +73,5 @@ fun main() {
     designerComparisonTests()
     enginePresetTests()
     bodyFinishTests()
+    modelRetailMarketTests()
 }

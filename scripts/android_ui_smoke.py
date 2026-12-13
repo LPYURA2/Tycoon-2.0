@@ -192,9 +192,12 @@ try:
     click("Выпустить")
     text_node("Подготовка выпуска",False)
     text_node("Цена продажи (USD)",False)
+    text_node("Все действующие рынки")
+    click("Все действующие рынки")
     screenshot("06a-release-setup")
     click("Начать продажи",False)
     assert saved()["p.0.stage"]=="3"
+    assert saved()["p.0.markets"] not in ("*","")
     wait_saved(lambda s:int(s["p.0.sold"])>0,80)
     screenshot("07-first-sale")
     print("ANDROID_UI_FIRST_CAR_PASS: licence, constructor, persistent draft, prototype, launch and sale",flush=True)
