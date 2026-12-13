@@ -197,6 +197,22 @@ class MainActivity : Activity() {
     }
     private fun heading(b:LinearLayout,title:String){b.addView(designText(title,bold=true).apply{setTextSize(23f);maxLines=2;setPadding(dp(4),dp(7),dp(4),dp(7))},LinearLayout.LayoutParams(-1,-2))}
     private fun valueRow(b:LinearLayout,key:String,value:String){val line=split(b);for((i,t) in listOf(key,value).withIndex())line.addView(designText(t,muted=i==0,bold=i==1).apply{setTextSize(16f);maxLines=3;setPadding(dp(4),dp(5),dp(4),dp(5));if(i==1)gravity=android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL},LinearLayout.LayoutParams(0,-2,1f));divider(b)}
+    private fun metricTile(parent:LinearLayout,title:String,value:String,detail:String?=null){
+        val cell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=panelBackground(Color.WHITE);setPadding(dp(12),dp(8),dp(12),dp(8))}
+        parent.addView(cell,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(3),dp(2),dp(3),dp(2))})
+        cell.addView(designText(title,muted=true,multiline=true).apply{textSize=14f})
+        cell.addView(designText(value,bold=true,multiline=true).apply{textSize=25f;setPadding(0,dp(3),0,dp(3))})
+        if(detail!=null)cell.addView(designText(detail,muted=true,multiline=true).apply{textSize=14f})
+    }
+    private fun measureBar(parent:LinearLayout,title:String,value:Long,total:Long,display:String,color:Int=getColor(R.color.game_blue)){
+        valueRow(parent,title,display)
+        if(total<=0)return
+        val ratio=(value.toDouble()/total).coerceIn(0.0,1.0)
+        val track=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;background=panelBackground(Color.rgb(226,233,235),Color.rgb(226,233,235),3);clipToOutline=true;contentDescription=title+": "+display}
+        parent.addView(track,LinearLayout.LayoutParams(-1,dp(9)).apply{setMargins(dp(4),0,dp(4),dp(6))})
+        if(ratio>0.0)track.addView(View(this).apply{setBackgroundColor(color)},LinearLayout.LayoutParams(0,-1,ratio.toFloat()))
+        if(ratio<1.0)track.addView(View(this),LinearLayout.LayoutParams(0,-1,(1.0-ratio).toFloat()))
+    }
     private fun money(v:Long)= "$"+String.format(java.util.Locale.US,"%,d",v).replace(',',' ')
     private fun eventDate(month:Int):String= "%02d.%d".format(month%12+1,game!!.startYear+month/12)
     private fun operatingReview(){form("Итоги месяца",freezeClock=true){b->val g=game!!;heading(b,g.owner);val r=g.operationsHistory.lastOrNull();if(r==null)label(b,"Данные появятся после следующего игрового месяца.")else{label(b,eventDate(r.month));valueRow(b,"Поступления",money(r.received));valueRow(b,"Расходы",money(r.spent));valueRow(b,"Движение денег",money(r.net));valueRow(b,"Выпуск / план","${r.made} / ${r.planned}");valueRow(b,"Продажи (розница и опт)",r.sold.toString());valueRow(b,"Запас готовых машин",r.stock.toString());valueRow(b,"Сборка / сбыт (мощность)","${r.assemblyCapacity} / ${r.dealerCapacity}");label(b,"Движение денег за расчётный месяц, не бухгалтерская прибыль. Ручные сделки и инвестиции между месяцами не входят.")}
@@ -258,13 +274,13 @@ class MainActivity : Activity() {
             val reviews=g.publicReviews(own,model)
             if(reviews.isEmpty())label(right,"Нет обзоров для выбранного раздела.")
             for(entry in reviews.take(100)){
-                val q=entry.assessment;heading(right,entry.model);label(right,entry.company+" · "+eventDate(q.month))
-                valueRow(right,"Цена на дату оценки",money(q.price.toLong()))
-                valueRow(right,"Ориентир рынка на дату оценки",money(q.reference.toLong()))
-                valueRow(right,"Экономные покупатели","${q.value}/100")
-                valueRow(right,"Энтузиасты","${q.enthusiast}/100")
-                valueRow(right,"Расчётное качество / ориентир","${q.quality} / ${q.benchmark}")
-                if(entry.own)button(right,"Открыть модель",primary=false){modelWorkspace(entry.model,3)}
+                val q=entry.assessment;val article=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=panelBackground(Color.WHITE);setPadding(dp(12),dp(8),dp(12),dp(8))};right.addView(article,LinearLayout.LayoutParams(-1,-2));heading(article,entry.model);label(article,entry.company+" · "+eventDate(q.month))
+                valueRow(article,"Цена на дату оценки",money(q.price.toLong()))
+                valueRow(article,"Ориентир рынка на дату оценки",money(q.reference.toLong()))
+                measureBar(article,"Экономные покупатели",q.value.toLong(),100L,"${q.value}/100")
+                measureBar(article,"Энтузиасты",q.enthusiast.toLong(),100L,"${q.enthusiast}/100")
+                valueRow(article,"Расчётное качество / ориентир","${q.quality} / ${q.benchmark}")
+                if(entry.own)button(article,"Открыть модель",primary=false){modelWorkspace(entry.model,3)}
                 divider(right)
             }
             if(reviews.size>100)label(right,"Показаны 100 последних обзоров из ${reviews.size}.")
@@ -871,28 +887,52 @@ class MainActivity : Activity() {
     private fun facilityEditor(initial:Country?=null){form("Строительство"){b->val g=game!!;label(b,"Доступные средства: ${money((g.cash).toLong())}");val name=input(b,"Название объекта");val kinds=FacilityKind.entries;val selection=choose(b,kinds.map{it.title});val countries=if(g.home==Country.LOCAL)listOf(g.home)else g.marketCountries();label(b,if(g.extendedCatalog)"Страна объекта · зарубежная сборка с логистическими затратами" else "Страна объекта (зарубежные — только автосалоны)");val country=choose(b,countries.map{g.territoryName(it)}).apply{setSelection(countries.indexOf(initial?:g.home).coerceAtLeast(0))};if(initial!=null&&initial!=g.home)selection.setSelection(1);for(k in kinds)label(b,"${k.title}: +${k.units} машин/мес. · ${money((k.investment).toLong())} · ${k.months} мес. · содержание ${money(k.overhead.toLong())}/мес.");button(b,"Начать строительство"){g.buildFacility(name.text.toString().trim(),kinds[selection.selectedItemPosition],countries[country.selectedItemPosition]);save();refresh();facilityNetwork()}}}
     private fun productionPlans() { if(edition==Edition.automotive&&game!!.historical){automotiveProduction();return};form("Производство"){b->val g=game!!;label(b,"Общая мощность: ${g.capacity} за месяц");if(g.historical)button(b,"Склад и сбыт"){dealer()} ;for(p in g.projects.filter{it.stage==3}){label(b,"${p.name}: склад ${p.stock}, всего продано ${p.sold}");val price=input(b,"Цена (USD)",p.price.toString(),true);val plan=input(b,"План",p.plan.toString(),true);button(b,"Применить"){change{g.configure(p.name,price.text.toString().toInt(),plan.text.toString().toInt())}}}} }
     private fun automotiveProduction(full:Boolean=false,initial:Int=0){form("Производство",fixedBody=true){b->
-        val g=game!!;val simple=!full&&simpleCompanyMenus(g)
-        val toolbar=split(b);button(toolbar,"Все предприятия",primary=false){facilityNetwork()};button(toolbar,"Расширить сеть"){facilityEditor()};button(toolbar,"Обновить",primary=false){automotiveProduction(full,initial)}
+        val g=game!!;val simple=!full&&simpleCompanyMenus(g);var activeTab=initial
+        val toolbar=split(b);button(toolbar,"Все предприятия",primary=false){facilityNetwork()};button(toolbar,"Расширить сеть"){facilityEditor()};button(toolbar,"Обновить",primary=false){automotiveProduction(full,activeTab)}
         if(g.extendedCatalog){
             val s=ProductionNetworkReader.read(g);val metrics=split(b)
             for((name,value) in listOf("Выпуск / мощность" to ((s.actual?.toString()?:"—")+" / "+s.staffed),"Готовый запас" to s.finished.toString(),"Продажи за месяц" to (s.retail+s.wholesale).toString())){
-                val cell=column(metrics,1f);label(cell,name);heading(cell,value)
+                metricTile(metrics,name,value)
             }
         }
         divider(b)
         section(b,if(simple)listOf("Планы выпуска")else listOf("Планы выпуска","Комплектующие","Сбыт"),initial,fixed=true){index,right->
-        when(index){0->{heading(right,"Сборочная сеть");if(simple){label(right,GrowthGuide.advise(g).explanation);button(right,"Расширенное управление",primary=false){automotiveProduction(true)}};if(g.extendedCatalog&&!simple){label(right,if(g.basicManufacturing)"Мастерская: базовые детали изготавливаются по лицензии. Купленные остатки используются первыми." else "Недостающие детали закупаются автоматически.");button(right,if(g.basicManufacturing)"Базовое производство: включено" else "Базовое производство: выключено"){g.setBasicManufacturing(!g.basicManufacturing);save();refresh();automotiveProduction()}};valueRow(right,"Фактический выпуск",(g.lastAssemblyOutput?.toString()?:"—")+" / ${g.capacity} машин");g.lastAssemblyOutput?.let{n->right.addView(ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=g.capacity;progress=n},LinearLayout.LayoutParams(-1,12))};
-        if(g.extendedCatalog){
-            val s=ProductionNetworkReader.read(g)
-            valueRow(right,"Оборудование / с учётом штата","${s.equipment} / ${s.staffed}")
-            valueRow(right,"Запрошенный / скорректированный план","${s.requested} / ${s.adjusted}")
-            if(s.capacityShortfall>0)label(right,"План превышает общую доступную мощность на ${s.capacityShortfall} авто. Проверьте планы моделей или расширьте сеть.")
-            label(right,"Скорректированный план учитывает тираж и запас, но не гарантирует выпуск: деньги, детали и назначение площадок могут ограничить сборку.")
-            for(site in g.assemblySites)valueRow(right,site.name+" · "+g.territoryName(site.country),(g.siteOutput(site.name)?.toString()?:"—")+" / "+g.staffedSiteCapacity(site.name)+" авто")
-            if(!simple)button(right,"Назначить производство"){siteEditor()}
-            divider(right)
+        activeTab=index
+        when(index){0->{
+            val items=g.projects.filter{it.stage==3}
+            heading(right,"Автомобили в производстве")
+            if(items.isEmpty())label(right,"Сначала выпустите автомобиль")
+            for(p in items){
+                val row=split(right);row.background=panelBackground(Color.rgb(246,249,249));val art=column(row,1f);projectArt(art,g,p,165)
+                val data=column(row,2.1f);heading(data,p.name)
+                val metrics=split(data)
+                metricTile(metrics,"План / месяц",p.plan.toString())
+                metricTile(metrics,"Выпущено",g.modelProduced(p.name)?.toString()?:"—")
+                metricTile(metrics,"Продано",p.lastSold.toString(),money(p.price.toLong()))
+                if(g.extendedCatalog){valueRow(data,"Готовый запас (все склады)",g.finishedStock(p.name).toString());valueRow(data,"План с учётом тиража и запаса",g.operatingPlan(p.name).toString());valueRow(data,"Площадка",g.assignedSite(p.name)?:"Общая сеть");g.stockTarget(p.name)?.let{valueRow(data,"Целевой запас",it.toString())}}
+                g.batchFor(p.name)?.let{batch->measureBar(data,"Тираж",batch.produced.toLong(),batch.quantity.toLong(),"${batch.produced} / ${batch.quantity} · осталось ${batch.remaining}")}
+                valueRow(data,"Розница / опт за прошлый месяц","${g.retailLast(p.name)} / ${(p.lastSold-g.retailLast(p.name)).coerceAtLeast(0)}")
+                valueRow(data,"Завод / салон","${p.stock} / ${g.showroom(p.name)}")
+                val actions=split(data);button(actions,"Тираж и продажи"){productionEdit(p.name)};if(g.extendedCatalog)button(actions,"Открыть модель",primary=false){modelWorkspace(p.name,1)}
+                divider(right)
+            }
+            heading(right,"Сборочная сеть")
+            val actual=g.lastAssemblyOutput
+            if(actual!=null)measureBar(right,"Фактический выпуск",actual.toLong(),g.capacity.toLong(),"$actual / ${g.capacity} машин")
+            else valueRow(right,"Фактический выпуск","— / ${g.capacity} машин")
+            if(g.extendedCatalog){
+                val s=ProductionNetworkReader.read(g)
+                measureBar(right,"Оборудование / с учётом штата",s.staffed.toLong(),s.equipment.toLong(),"${s.equipment} / ${s.staffed}")
+                valueRow(right,"Запрошенный / скорректированный план","${s.requested} / ${s.adjusted}")
+                if(s.capacityShortfall>0)label(right,"План превышает общую доступную мощность на ${s.capacityShortfall} авто. Проверьте планы моделей или расширьте сеть.")
+                for(site in g.assemblySites){val output=g.siteOutput(site.name);val cap=g.staffedSiteCapacity(site.name);measureBar(right,site.name+" · "+g.territoryName(site.country),(output?:0).toLong(),cap.toLong(),(output?.toString()?:"—")+" / $cap авто")}
+                label(right,"Скорректированный план учитывает тираж и запас, но не гарантирует выпуск: деньги, детали и назначение площадок могут ограничить сборку.")
+                if(!simple)button(right,"Назначить производство"){siteEditor()}
+            }
+            if(simple){label(right,GrowthGuide.advise(g).explanation);button(right,"Расширенное управление",primary=false){automotiveProduction(true)}}
+            if(g.extendedCatalog&&!simple){label(right,if(g.basicManufacturing)"Мастерская: базовые детали изготавливаются по лицензии. Купленные остатки используются первыми." else "Недостающие детали закупаются автоматически.");button(right,if(g.basicManufacturing)"Базовое производство: включено" else "Базовое производство: выключено",primary=false){g.setBasicManufacturing(!g.basicManufacturing);save();refresh();automotiveProduction(true)}}
+            if(!simple)button(right,"Закупки"){buyParts()}
         }
-        val items=g.projects.filter{it.stage==3};if(items.isEmpty())label(right,"Сначала выпустите автомобиль");for(p in items){val row=split(right);val art=column(row,1f);val body=g.bodyFor(p.name);if(body!=null||g.gearFor(p.name)!=null)art.addView(BodyPreview(this).apply{update(body?.shape?:VehicleVisual.stock(p.models[0],p.models[1]),g.gearFor(p.name)?:RunningGear())},LinearLayout.LayoutParams(-1,(140*resources.displayMetrics.density).toInt()))else illustration(art,p.models.first());val data=column(row,2f);heading(data,p.name);valueRow(data,"План / месяц",p.plan.toString());if(g.extendedCatalog){valueRow(data,"Готовый запас (все склады)",g.finishedStock(p.name).toString());valueRow(data,"План с учётом тиража и запаса",g.operatingPlan(p.name).toString());valueRow(data,"Площадка",g.assignedSite(p.name)?:"Общая сеть");g.stockTarget(p.name)?.let{valueRow(data,"Целевой запас",it.toString())}};g.batchFor(p.name)?.let{valueRow(data,"Тираж","${it.produced} / ${it.quantity} · осталось ${it.remaining}")};valueRow(data,"Выпущено за прошлый месяц",g.modelProduced(p.name)?.toString()?:"—");valueRow(data,"Розница за прошлый месяц",g.retailLast(p.name).toString());valueRow(data,"Опт за прошлый месяц",(p.lastSold-g.retailLast(p.name)).coerceAtLeast(0).toString());valueRow(data,"Завод / салон","${p.stock} / ${g.showroom(p.name)}");valueRow(data,"Цена (USD)",money(p.price.toLong()));val actions=split(data);button(actions,"Тираж и продажи"){productionEdit(p.name)};if(g.extendedCatalog)button(actions,"Открыть модель",primary=false){modelWorkspace(p.name,1)};divider(right)};if(!simple)button(right,"Закупки"){buyParts()}}
         1->{heading(right,"Запасы комплектующих");for((id,price,stock) in g.catalog())valueRow(right,g.catalogLabel(id),"у вас ${g.inventory(id)} · у поставщика $stock");button(right,"Закупить"){buyParts()};button(right,"Собственные компоненты"){componentCatalog()}}
         else->{heading(right,"Склад и сбыт");valueRow(right,"Мощность сети","${g.dealerCapacity} / мес.");if(g.extendedCatalog){val s=ProductionNetworkReader.read(g);valueRow(right,"Розница / опт за месяц","${s.retail} / ${s.wholesale}");valueRow(right,"Готовые машины во всей сети",s.finished.toString());button(right,"Склады и перевозки",primary=false){logisticsEditor()}};button(right,"Управлять сбытом"){dealer()};button(right,"Мировой рынок",primary=false){if(g.home==Country.LOCAL)marketOverview()else worldMarket()}}
         }
@@ -1046,7 +1086,7 @@ class MainActivity : Activity() {
         };button(sidebar,"Все страны"){draw(0)};button(sidebar,"Мои рынки"){draw(1)};button(sidebar,"Новые рынки"){draw(2)};draw(0)
     }}
     private fun historicalTimeline(){form("Исторический мир"){b->val g=game!!;label(b,"Юрисдикция компании: "+g.jurisdiction(g.home));label(b,"Исторические даты, игровые экономические коэффициенты. Действуют для всех компаний.");for(e in g.worldEvents().asReversed()){heading(b,e.date+" · "+e.title);label(b,e.effect);divider(b)};if(g.worldEvents().isEmpty())label(b,"Исторические события ещё не произошли.");button(b,"Мировой рынок",primary=false){worldMarket()}}}
-    private fun countryMarket(country:Country){form(game!!.territoryName(country)){b->val g=game!!;if(g.historicalWorld){valueRow(b,"Юрисдикция",g.jurisdiction(country));valueRow(b,"Перевозка между заводами",g.tradeDuration(g.home,country).toString()+" мес.")};label(b,"Ориентир цены: ${money((g.marketReference(country)).toLong())}");label(b,"Адресуемый спрос: ${g.addressableDemand(country)} / мес.");label(b,"Дилерская мощность: ${g.marketCapacity(country)} / мес. · доставка ${money((g.tradeFreight(g.home,country)).toLong())}");for(p in g.projects.filter{it.stage==3})label(b,"${p.name}: запас ${g.marketStock(p.name,country)}");if(g.extendedCatalog)button(b,"Покупатели и пригодность моделей"){customerProfile(country)};if(g.internationalMarkets){heading(b,"Продажи компаний за месяц");val shares=g.marketShare(country);val total=g.worldRetail(country);if(!g.retailReportAvailable||total==0)label(b,"Нет завершённых розничных продаж для расчёта доли.");for(s in shares){val part=s.tenthsPercent?.let{(it/10).toString()+","+(it%10)+"%"}?:"—";valueRow(b,s.company+(if(s.own)" · ваша компания"else ""),"${s.units} авто · $part")};valueRow(b,"Всего на рынке",total.toString());label(b,"Доля от фактических продаж, а не от всего потенциального спроса. Опт не учитывается.")};if(g.extendedCatalog&&g.customerMarkets)button(b,"Сравнить автомобили"){marketComparisonScreen(country)};button(b,"Открыть автосалон"){facilityEditor(country)};button(b,"Все страны"){worldMarket()}}}
+    private fun countryMarket(country:Country){form(game!!.territoryName(country)){b->val g=game!!;if(g.historicalWorld){valueRow(b,"Юрисдикция",g.jurisdiction(country));valueRow(b,"Перевозка между заводами",g.tradeDuration(g.home,country).toString()+" мес.")};label(b,"Ориентир цены: ${money((g.marketReference(country)).toLong())}");label(b,"Адресуемый спрос: ${g.addressableDemand(country)} / мес.");label(b,"Дилерская мощность: ${g.marketCapacity(country)} / мес. · доставка ${money((g.tradeFreight(g.home,country)).toLong())}");for(p in g.projects.filter{it.stage==3})label(b,"${p.name}: запас ${g.marketStock(p.name,country)}");if(g.extendedCatalog)button(b,"Покупатели и пригодность моделей"){customerProfile(country)};if(g.internationalMarkets){heading(b,"Продажи компаний за месяц");val shares=g.marketShare(country);val total=g.worldRetail(country);if(!g.retailReportAvailable||total==0)label(b,"Нет завершённых розничных продаж для расчёта доли.");for(s in shares){val part=s.tenthsPercent?.let{(it/10).toString()+","+(it%10)+"%"}?:"—";measureBar(b,s.company+(if(s.own)" · ваша компания"else ""),s.units.toLong(),total.toLong(),"${s.units} авто · $part",if(s.own)getColor(R.color.game_blue)else Color.rgb(101,132,147))};valueRow(b,"Всего на рынке",total.toString());label(b,"Доля от фактических продаж, а не от всего потенциального спроса. Опт не учитывается.")};if(g.extendedCatalog&&g.customerMarkets)button(b,"Сравнить автомобили"){marketComparisonScreen(country)};button(b,"Открыть автосалон"){facilityEditor(country)};button(b,"Все страны"){worldMarket()}}}
     private fun modelLifecycle(name:String,country:Country=game!!.home,fromModel:Boolean=false){form("Модель и требования рынка",freezeClock=fromModel){b->val g=game!!;heading(b,name+" · "+g.territoryName(country));g.predecessor(name)?.let{label(b,"Предшественник: $it")};label(b,"Требования растут с эпохой. Возраст модели сам по себе не штрафуется; цена и спрос рассчитываются отдельно.");for(group in CustomerGroup.entries){val fit=g.modelFit(name,group);heading(b,group.title+" · соответствие "+fit.percent+"%");for(q in fit.requirements)valueRow(b,q.name,q.actual.toString()+" / ориентир "+q.target+(if(q.lowerBetter)" (не выше)" else " (не ниже)"));if(g.projects.first{it.name==name}.stage==3)button(b,"Подобрать улучшения: "+group.title){audienceDevelopment(name,country,group,fromModel)};divider(b)};if(!g.lifecycleMarkets)label(b,"Справочная оценка: новые требования в этой кампании не включены.");if(g.projects.first{it.name==name}.stage==3){button(b,"Новая модель на этой базе",primary=false){automotiveDesigner(basedOn=name)};button(b,"Тираж и продажи"){productionEdit(name,fromModel=fromModel)}};button(b,"Исследования"){automotiveResearch()};button(b,if(fromModel)"К модели" else "Проекты"){if(fromModel)modelWorkspace(name,2)else automotiveProjects()}}}
     private fun audienceDevelopment(name:String,country:Country,group:CustomerGroup,fromModel:Boolean){form("Развитие под аудиторию",freezeClock=true,pinFooter=true){b->
         val g=game!!;heading(b,name+" · "+g.territoryName(country));heading(b,group.title)
@@ -1082,8 +1122,8 @@ class MainActivity : Activity() {
             for(m in rows){
                 heading(right,m.model);label(right,m.company+(if(m.own)" · ваша модель"else ""))
                 valueRow(right,"Текущая цена",money(m.price.toLong()))
-                valueRow(right,"Привлекательность с учётом цены","${m.appeal} / 100")
-                valueRow(right,"Соответствие требованиям","${m.fit}%")
+                measureBar(right,"Привлекательность с учётом цены",m.appeal.toLong(),100L,"${m.appeal} / 100",if(m.own)getColor(R.color.game_blue)else Color.rgb(101,132,147))
+                measureBar(right,"Соответствие требованиям",m.fit.toLong(),100L,"${m.fit}%")
                 if(g.retailReportAvailable)valueRow(right,"Розница за прошлый месяц (весь мир)",m.worldRetail.toString())
                 if(m.own){val actions=split(right);button(actions,"Тираж и продажи"){productionEdit(m.model)};button(actions,"Подобрать улучшения"){audienceDevelopment(m.model,country,group,false)}}
                 divider(right)

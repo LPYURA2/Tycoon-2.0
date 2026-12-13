@@ -215,6 +215,8 @@ try:
     text_node("Производство",False)
     text_node("Все предприятия",False)
     text_node("Готовый запас",False)
+    text_node("Автомобили в производстве",False)
+    text_node("SmokeCar",False)
     screenshot("07a-production-overview")
     click("‹  Офис",False)
     tap(find(lambda n:n.get("content-desc")=="Раздел офиса: Рынок","market navigation",False))
