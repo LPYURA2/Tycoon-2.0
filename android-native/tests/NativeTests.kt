@@ -66,4 +66,5 @@ fun main() {
     designerGuideTests()
     designerProgressTests()
     vehicleDraftSaveTests()
+    platformDesignTests()
 }

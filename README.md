@@ -1,4 +1,17 @@
 # Tycoon 2.0 — единая точка входа
+
+**Актуальная рабочая ветка:** `feature/core-0.9-native-kotlin`. Automotive Empire first, затем Technology Empire. Main — проверенная основа, не менять.
+
+- [HANDOFF.md](HANDOFF.md) — актуальная точка продолжения, решения, ограничения и следующая задача.
+- [Концепция](docs/CONCEPT.md), [принципы UI](docs/UI-PRINCIPLES.md), [Core 0.59](docs/PLATFORM-0.59.md).
+- [GitHub Actions](https://github.com/LPYURA2/Tycoon-2.0/actions) — фактические результаты проверок.
+- [GitHub Releases](https://github.com/LPYURA2/Tycoon-2.0/releases) — проверенные комплекты и APK, публикация по SHA с 0.59.
+- [Figma](https://www.figma.com/design/KRUaiy0lVt0pJMOPmTV0SK) — исходный дизайн, дополнять без разрушения утверждённых экранов.
+
+Перед изменениями проверить HEAD рабочей ветки и результаты CI по точному SHA. Не считать непроверенную сборку принятой. Kotlin JVM CI `.github/workflows/native-core.yml`, Android CI `.github/workflows/native-android.yml`, Python — эталон. В каждом отчёте ссылки на комплект, APK, README и HANDOFF; без копирования исходного кода.
+
+## История проекта
+
 Две самостоятельные Android-игры: автомобильный тайкун и империя устройств на общем движке живого мира. Не связаны со StyleOS.
 
 1. Полностью прочитать docs/CONCEPT.md, всю папку docs (особенно UI-PRINCIPLES.md и NATIVE-0.9.md и COMMERCE-0.9.1.md), оригинальный DOCX в архиве, CHANGELOG.md, STATUS.md и HANDOFF.md.
