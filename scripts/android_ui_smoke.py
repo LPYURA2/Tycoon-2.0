@@ -194,6 +194,7 @@ if __name__ == "__main__":
         text_node("Материал кузова")
         click("Сталь")
         click("Лёгкие сплавы")
+        find(lambda n:n.get("content-desc","").startswith("Схема кузова "),"actual configured car drawing")
         screenshot("03c-body-material")
         tap(find(lambda n:n.get("content-desc")=="Раздел: Обзор","overview category",False))
         screenshot("03-designer")

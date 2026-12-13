@@ -1211,16 +1211,96 @@ class BodyPreview(context:android.content.Context):View(context){
     private var gear=RunningGear()
     var angle=0;set(value){field=value;invalidate()}
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-    fun update(s:BodyShape?,g:RunningGear=RunningGear()){shape=s?.let{if(g.finish.isStandard)it else g.finish.apply(it)};gear=g;contentDescription=s?.let{"Схема кузова ${it.length} на ${it.width} мм, ${it.doors} двери"}?:"Несогласованные размеры";invalidate()}
-    override fun onDraw(c:Canvas){super.onDraw(c);val s=shape?:return;if(angle!=0){drawAlternate(c,s);return};val scale=minOf(width/5400f,height/2300f);if(scale<=0)return;c.save();c.translate((width-s.length*scale)/2,height*.79f);c.scale(scale,scale)
-        val v=VehicleVisual(s,gear);val l=s.length.toFloat();val h=s.height.toFloat();val a=v.axleFront;val z=v.axleRear;val r=v.wheelRadius.toFloat()
-        paint.color=Color.rgb(52,71,80);c.drawCircle(a,-r,r,paint);c.drawCircle(z,-r,r,paint);paint.color=Color.rgb(170,187,190);for(x in listOf(a,z)){c.drawCircle(x,-r,v.rimRadius,paint);paint.color=Color.rgb(52,71,80);paint.strokeWidth=15f;for(i in 0 until v.spokes){val t=i*2*Math.PI/v.spokes;c.drawLine(x,-r,x+(v.rimRadius*.82f*kotlin.math.cos(t)).toFloat(),-r+(v.rimRadius*.82f*kotlin.math.sin(t)).toFloat(),paint)};paint.color=Color.rgb(170,187,190);c.drawCircle(x,-r,34f,paint)};c.save();c.translate(0f,(180-v.clearance).toFloat())
-        val vRoof=s.roofProfile;val top=-h+if(s.base==4)360 else 0;val shoulder=if(s.base in 5..7)1050f else 800f
-        val profile=android.graphics.Path().apply{moveTo(0f,-330f);lineTo(70f,-680f);lineTo(l*vRoof[0],-shoulder);lineTo(l*vRoof[1],top);lineTo(l*vRoof[2],top+s.roof*55f);lineTo(l*vRoof[3],-shoulder-20);lineTo(l-55,-710f);lineTo(l,-330f);lineTo(z+310,-330f);quadTo(z,-920f,z-310,-330f);lineTo(a+310,-330f);quadTo(a,-920f,a-310,-330f);close()}
-        paint.color=listOf(0x368777,0x426D9C,0xB34B48,0xB3C1C4,0xE2E5E3,0x384950)[s.paint] or (0xff shl 24);c.drawPath(profile,paint);paint.color=Color.rgb(224,231,234);if(s.base!=4){val glass=android.graphics.Path().apply{moveTo(l*(vRoof[0]+.03f),-shoulder-15);lineTo(l*(vRoof[1]+.01f),top+80);lineTo(l*(vRoof[2]-.01f),top+80+s.roof*55);lineTo(l*(vRoof[3]-.03f),-shoulder-15);close()};c.drawPath(glass,paint)}else{paint.strokeWidth=30f;c.drawLine(l*.29f,-shoulder,l*.39f,-h,paint)}
-        paint.color=Color.rgb(243,239,188);when(s.lights){0->c.drawRect(20f,-690f,230f,-580f,paint);1->c.drawCircle(110f,-630f,70f,paint);else->c.drawRect(20f,-680f,300f,-635f,paint)};paint.color=Color.rgb(164,55,49);c.drawRect(l-180,-710f,l-30,-595f,paint)
-        paint.color=Color.rgb(52,71,80);c.drawRect(0f,-390f,130f+s.bumper*55f,-330f,paint);c.drawRect(l-130f-s.bumper*55f,-390f,l,-330f,paint);if(s.spoiler>0){paint.color=Color.rgb(52,71,80);paint.strokeWidth=32f;val sy=-800f-s.spoiler*110;c.drawLine(l*.90f,-710f,l*.90f,sy,paint);c.drawLine(l*.83f,sy,l*.99f,sy,paint)}
-        paint.color=Color.rgb(52,71,80);paint.strokeWidth=22f;for(i in 1..s.doors/2){val x=l*.30f+i*l*.17f;c.drawLine(x,-805f,x,-365f,paint)};paint.strokeWidth=30f+s.wings*22f;c.drawLine(a-350,-760f,a+350,-760f,paint);c.drawLine(z-350,-760f,z+350,-760f,paint);c.restore();paint.color=Color.rgb(52,71,80);paint.strokeWidth=v.tyreWidth.toFloat();c.drawLine(a,-100f,a,-40f,paint);c.drawLine(z,-100f,z,-40f,paint);c.restore()
+    fun update(s:BodyShape?,g:RunningGear=RunningGear()){shape=s?.let{if(g.finish.isStandard)it else g.finish.apply(it)};gear=g;contentDescription=shape?.let{"Схема кузова ${it.length} на ${it.width} мм, ${it.doors} двери, цвет ${it.paint+1}"}?:"Несогласованные размеры";invalidate()}
+    private fun tint(rgb:Int,mix:Int,amount:Float):Int{
+        fun component(a:Int,b:Int)= (a+(b-a)*amount).toInt().coerceIn(0,255)
+        return Color.rgb(component(Color.red(rgb),Color.red(mix)),component(Color.green(rgb),Color.green(mix)),component(Color.blue(rgb),Color.blue(mix)))
+    }
+    private fun fill(c:Canvas,path:android.graphics.Path,color:Int){paint.shader=null;paint.style=Paint.Style.FILL;paint.color=color;c.drawPath(path,paint)}
+    private fun stroke(c:Canvas,path:android.graphics.Path,color:Int,thickness:Float){paint.shader=null;paint.style=Paint.Style.STROKE;paint.color=color;paint.strokeWidth=thickness;paint.strokeJoin=Paint.Join.ROUND;paint.strokeCap=Paint.Cap.ROUND;c.drawPath(path,paint);paint.style=Paint.Style.FILL}
+    override fun onDraw(c:Canvas){
+        super.onDraw(c);val s=shape?:return
+        if(angle!=0){drawAlternate(c,s);return}
+        val v=VehicleVisual(s,gear);val l=s.length.toFloat();val h=s.height.toFloat()
+        val a=v.axleFront.toFloat();val z=v.axleRear.toFloat();val r=v.wheelRadius.toFloat()
+        val scale=minOf(width/(l+520f),height/(h+520f));if(scale<=0)return
+        val bodyOffset=(180-v.clearance).toFloat()
+        c.save();c.translate((width-l*scale)/2f,(height+(h-bodyOffset)*scale)/2f-35f*scale);c.scale(scale,scale)
+        val ink=Color.rgb(39,53,60)
+        val base=listOf(0x368777,0x426D9C,0xB34B48,0xB3C1C4,0xE2E5E3,0x384950)[s.paint] or (0xff shl 24)
+        paint.style=Paint.Style.FILL;paint.shader=null;paint.color=Color.argb(35,25,40,48)
+        c.drawOval(-100f,-45f,l+100f,110f,paint)
+        for(x in listOf(a,z)){
+            paint.color=Color.rgb(36,43,47);c.drawCircle(x,-r,r,paint)
+            paint.color=Color.rgb(66,76,80);c.drawCircle(x,-r,r*.90f,paint)
+            paint.color=Color.rgb(35,43,47);c.drawCircle(x,-r,r*.80f,paint)
+            val rim=v.rimRadius.toFloat().coerceAtMost(r*.79f)
+            paint.shader=android.graphics.LinearGradient(x-rim,-r-rim,x+rim,-r+rim,intArrayOf(Color.rgb(226,233,234),Color.rgb(119,139,145),Color.rgb(204,214,216)),null,android.graphics.Shader.TileMode.CLAMP)
+            c.drawCircle(x,-r,rim,paint);paint.shader=null
+            paint.color=ink;c.drawCircle(x,-r,rim*.79f,paint)
+            paint.color=Color.rgb(192,205,209);paint.strokeWidth=(rim*.16f).coerceAtLeast(10f);paint.strokeCap=Paint.Cap.ROUND
+            for(i in 0 until v.spokes){val t=i*2*Math.PI/v.spokes;c.drawLine(x,-r,x+(rim*.83f*kotlin.math.cos(t)).toFloat(),-r+(rim*.83f*kotlin.math.sin(t)).toFloat(),paint)}
+            paint.color=Color.rgb(201,211,213);c.drawCircle(x,-r,rim*.28f,paint)
+            paint.color=Color.rgb(77,94,101);c.drawCircle(x,-r,rim*.10f,paint)
+        }
+        c.save();c.translate(0f,bodyOffset)
+        val roof=s.roofProfile;val top=-h+if(s.base==4)360f else 0f
+        val shoulder=if(s.base in 5..7)minOf(1050f,h*.70f)else minOf(800f,h*.62f)
+        val sill=-330f
+        val arch=(r+38f+s.wings*12f).coerceAtMost(minOf(a-45f,l-z-45f,(z-a)/2f-25f)).coerceAtLeast(180f)
+        val archTop=-2*r-bodyOffset-42f
+        val outline=android.graphics.Path().apply{
+            moveTo(0f,sill);quadTo(-5f,-530f,62f,-650f);quadTo(l*.09f,-shoulder,l*roof[0],-shoulder)
+            quadTo(l*(roof[1]-.03f),top+45f,l*roof[1],top)
+            quadTo(l*((roof[1]+roof[2])/2),top-28f,l*roof[2],top+s.roof*55f)
+            quadTo(l*(roof[3]-.03f),-shoulder-65f,l*roof[3],-shoulder-20f)
+            quadTo(l-25f,-shoulder-10f,l-12f,-630f);quadTo(l+8f,-470f,l,sill)
+            lineTo(z+arch,sill);cubicTo(z+arch,-650f,z+arch*.48f,archTop,z,archTop)
+            cubicTo(z-arch*.48f,archTop,z-arch,-650f,z-arch,sill)
+            lineTo(a+arch,sill);cubicTo(a+arch,-650f,a+arch*.48f,archTop,a,archTop)
+            cubicTo(a-arch*.48f,archTop,a-arch,-650f,a-arch,sill);close()
+        }
+        paint.color=base;paint.shader=android.graphics.LinearGradient(0f,top,0f,sill,intArrayOf(tint(base,Color.WHITE,.52f),base,tint(base,Color.BLACK,.36f)),floatArrayOf(0f,.46f,1f),android.graphics.Shader.TileMode.CLAMP)
+        c.drawPath(outline,paint);paint.shader=null
+        c.save();c.clipPath(outline)
+        paint.color=tint(base,Color.BLACK,.20f);c.drawRect(0f,-470f,l,sill,paint)
+        paint.color=tint(base,Color.WHITE,.29f);paint.strokeWidth=18f;c.drawLine(l*.035f,-shoulder+42f,l*.965f,-shoulder+42f,paint)
+        paint.color=tint(base,Color.BLACK,.24f);paint.strokeWidth=13f;c.drawLine(l*.05f,-shoulder+108f,l*.94f,-shoulder+108f,paint)
+        c.restore()
+        stroke(c,outline,ink,17f)
+        if(s.base!=4){
+            val glassBottom=-shoulder-38f
+            val glass=android.graphics.Path().apply{moveTo(l*(roof[0]+.026f),glassBottom);lineTo(l*(roof[1]+.014f),top+67f);lineTo(l*(roof[2]-.014f),top+s.roof*55f+67f);lineTo(l*(roof[3]-.024f),glassBottom);close()}
+            paint.shader=android.graphics.LinearGradient(0f,top,0f,glassBottom,intArrayOf(Color.rgb(186,212,222),Color.rgb(77,110,125),Color.rgb(40,61,73)),null,android.graphics.Shader.TileMode.CLAMP)
+            c.drawPath(glass,paint);paint.shader=null;stroke(c,glass,ink,18f)
+            c.save();c.clipPath(glass)
+            paint.color=Color.argb(55,255,255,255)
+            val shine=android.graphics.Path().apply{moveTo(l*.31f,top);lineTo(l*.40f,top);lineTo(l*.54f,glassBottom);lineTo(l*.46f,glassBottom);close()}
+            c.drawPath(shine,paint)
+            paint.color=ink;paint.strokeWidth=42f
+            val pillar=l*(roof[1]+roof[2])/2f;c.drawLine(pillar-30f,top,pillar+16f,glassBottom,paint)
+            c.restore()
+        }else{paint.color=Color.rgb(116,155,172);paint.strokeWidth=35f;c.drawLine(l*.29f,-shoulder,l*.39f,-h,paint)}
+        c.save();c.clipPath(outline)
+        paint.color=ink;paint.strokeWidth=13f
+        for(i in 1..s.doors/2){
+            val x=l*(if(s.doors==2).67f else .39f+i*.17f)
+            c.drawLine(x,-shoulder+12f,x-20f,sill-20f,paint)
+            paint.color=tint(base,Color.BLACK,.55f);c.drawRoundRect(x-120f,-shoulder+110f,x-36f,-shoulder+134f,10f,10f,paint)
+            paint.color=ink
+        }
+        for(x in listOf(a,z)){
+            val trim=android.graphics.Path().apply{moveTo(x-arch-18f,sill);cubicTo(x-arch-18f,-660f,x-arch*.5f,archTop-20f,x,archTop-20f);cubicTo(x+arch*.5f,archTop-20f,x+arch+18f,-660f,x+arch+18f,sill)}
+            stroke(c,trim,tint(base,Color.BLACK,.48f),15f+s.wings*8f)
+        }
+        c.restore()
+        paint.color=ink;c.drawRoundRect(l*(roof[0]+.018f),-shoulder-44f,l*(roof[0]+.06f),-shoulder+12f,12f,12f,paint)
+        paint.color=Color.rgb(248,242,196)
+        when(s.lights){0->c.drawRoundRect(30f,-665f,225f,-575f,12f,12f,paint);1->c.drawCircle(117f,-620f,61f,paint);else->c.drawRoundRect(25f,-658f,280f,-614f,9f,9f,paint)}
+        paint.color=Color.rgb(181,51,43);c.drawRoundRect(l-175f,-670f,l-25f,-585f,10f,10f,paint)
+        paint.color=Color.rgb(77,91,97);c.drawRoundRect(0f,-406f,140f+s.bumper*55f,-345f,9f,9f,paint);c.drawRoundRect(l-140f-s.bumper*55f,-406f,l,-345f,9f,9f,paint)
+        if(s.spoiler>0){paint.color=ink;paint.strokeWidth=28f;val sy=-shoulder-95f-s.spoiler*100;c.drawLine(l*.90f,-shoulder,l*.90f,sy,paint);c.drawLine(l*.83f,sy,l*.99f,sy,paint)}
+        c.restore();c.restore();paint.shader=null;paint.style=Paint.Style.FILL
     }
     private fun drawAlternate(c:Canvas,s:BodyShape){
         val v=VehicleVisual(s,gear);val scale=minOf(width/540f,height/320f);if(scale<=0)return;c.save();c.translate((width-540*scale)/2,(height-320*scale)/2);c.scale(scale,scale)
