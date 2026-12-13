@@ -146,7 +146,7 @@ class MainActivity : Activity() {
         button(b,if(guidedMode(g))"Всегда показывать расширенные меню" else "Вернуть плавное раскрытие меню"){prefs.edit().putBoolean("guided_company",!guidedMode(g)).apply();refresh();advancedCompany()}
         button(b,"Рекомендации по развитию"){developmentGuide()}
     }}
-    private fun guidedMarket(){form("Рынок"){b->val g=game!!;heading(b,"${g.territoryName(g.home)} · продажи автомобилей");valueRow(b,"Спрос / мес.",g.demandAt().toString());valueRow(b,"Ориентир цены",money(g.referencePrice.toLong()));valueRow(b,"Дилерская мощность","${g.dealerCapacity} / мес.");for(p in g.projects.filter{it.stage==3}){valueRow(b,p.name,"${g.retailLast(p.name)} розница · ${p.stock+g.showroom(p.name)} в центральном запасе");button(b,"Настроить продажи · ${p.name}"){productionEdit(p.name)}}
+    private fun guidedMarket(){form("Рынок"){b->val g=game!!;heading(b,"${g.territoryName(g.home)} · продажи автомобилей");valueRow(b,"Спрос / мес.",g.demandAt().toString());valueRow(b,"Ориентир цены",money(g.referencePrice.toLong()));valueRow(b,"Дилерская мощность","${g.dealerCapacity} / мес.");for(p in g.projects.filter{it.stage==3}){valueRow(b,p.name,"${g.retailLast(p.name)} розница · ${p.stock+g.showroom(p.name)} в центральном запасе");button(b,"Настроить продажи · ${p.name}"){productionEdit(p.name)};if(g.extendedCatalog){button(b,"Рынки и реклама · ${p.name}"){modelWorkspace(p.name,2)};button(b,"Развитие · ${p.name}"){modelWorkspace(p.name,3)}}}
         if(g.projects.none{it.stage==3})label(b,"После выпуска первой машины продажи начнутся автоматически в пределах спроса и наличия автомобилей.")
         button(b,"Обзор рынка и конкурентов"){marketOverview()};button(b,"Предложения, закупки и договоры (${g.inbox().size})"){automotiveMarket()};button(b,"Развитие компании"){developmentGuide()}
     }}
@@ -796,6 +796,8 @@ class MainActivity : Activity() {
         val batch=g.batchFor(name);label(right,"Режим выпуска")
         val mode=choose(right,listOf("Непрерывная серия","Ограниченный тираж")).apply{setSelection(if(batch!=null)1 else 0)}
         val qty=input(right,"Тираж (машин)",(batch?.quantity?:30).toString(),true,true)
+        val protect=android.widget.CheckBox(this).apply{text="Ограничивать запас двумя месячными планами";isChecked=true;setTextColor(getColor(R.color.game_ink));right.addView(this)}
+        label(right,"При достижении запаса сборка автоматически замедлится. Можно отключить защиту и выпускать на склад.")
         val info=designText("",multiline=true);right.addView(info)
         fun update(){
             qty.visibility=if(mode.selectedItemPosition==1)View.VISIBLE else View.GONE
@@ -803,15 +805,24 @@ class MainActivity : Activity() {
             info.text=runCatching{
                 val pr=price.text.toString().toInt();val pl=plan.text.toString().toInt();val n=if(mode.selectedItemPosition==1)qty.text.toString().toInt().also{require(it in 1..1000000)}else null
                 val e=g.salesEstimate(name,pr,pl,n)
-                "Возможный выпуск: "+e.monthly+" авто/мес.\nЗатраты на выпуск: "+money(e.productionCost)+"\nВыручка при продаже всех: "+money(e.monthly.toLong()*pr)+"\nНе прогноз продаж. Сбыт и содержание оплачиваются отдельно."
+                val chosen=selection()
+                val countries=(listOf(g.home)+g.marketCountries()).distinct().filter{g.marketCapacity(it)>0&&(chosen==null||it in chosen)}
+                val ceiling=if(g.customerMarkets)countries.sumOf{g.retailPotential(name,it,pr).toLong()}else null
+                val margin=pr.toLong()-e.unitCost
+                val reserve=if(protect.isChecked)minOf(pl.toLong()*2,n?.toLong()?:Long.MAX_VALUE).toString()+" авто" else "Без ограничения"
+                "Возможный выпуск: "+e.monthly+" авто/мес.\nЗатраты на выпуск: "+money(e.productionCost)+"\nЦена минус себестоимость / авто: "+money(margin)+"\nПредел розницы до конкуренции: "+(ceiling?.toString()?:"—")+" авто/мес.\nЦелевой запас: "+reserve+"\n"+(if(ceiling!=null&&ceiling<e.monthly)"Риск непроданных машин. Проверьте цену, выпуск и рынки.\n" else "")+"Это не прогноз продаж или прибыли. Сбыт и содержание оплачиваются отдельно."
+
             }.getOrElse{"Проверьте цену, план и тираж."}
         }
         val watcher=object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){update()};override fun afterTextChanged(s:android.text.Editable?){}}
         listOf(price,plan,qty).forEach{it.addTextChangedListener(watcher)}
+        protect.setOnCheckedChangeListener{_,_->update()}
+        fun watchMarkets(view:android.view.View){if(view is android.widget.CheckBox){view.setOnClickListener{update()}}else if(view is android.view.ViewGroup){for(i in 0 until view.childCount)watchMarkets(view.getChildAt(i))}}
+        watchMarkets(left)
         mode.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{override fun onItemSelected(p:AdapterView<*>?,v:View?,position:Int,id:Long){update()};override fun onNothingSelected(p:AdapterView<*>?){}}
         update()
         val bottom=split(b);button(bottom,"К проектам"){automotiveProjects()}
-        button(bottom,"Начать продажи"){val pr=price.text.toString().toInt();val pl=plan.text.toString().toInt();val n=if(mode.selectedItemPosition==1)qty.text.toString().toInt().also{require(it in 1..1000000)}else null;g.configureSeries(name,pr,pl,n);g.setRetailMarkets(name,selection());if(p.stage==1)g.launchBasic(name)else g.progress(name);save();refresh();close()}
+        button(bottom,"Начать продажи"){val pr=price.text.toString().toInt();val pl=plan.text.toString().toInt();val n=if(mode.selectedItemPosition==1)qty.text.toString().toInt().also{require(it in 1..1000000)}else null;g.configureSeries(name,pr,pl,n);g.setRetailMarkets(name,selection());g.setStockTarget(name,if(protect.isChecked)minOf(pl*2,n?:Int.MAX_VALUE)else null);if(p.stage==1)g.launchBasic(name)else g.progress(name);save();refresh();close()}
     }}
     private fun productionEdit(name:String,fromReview:Boolean=false,fromModel:Boolean=false){form("Тираж и продажи",freezeClock=true){b->val g=game!!;val p=g.projects.first{it.name==name};heading(b,p.name)
         val price=input(b,"Цена продажи (USD)",p.price.toString(),true,true);val plan=input(b,"Выпуск в месяц",p.plan.toString(),true,true);valueRow(b,"Мощность общей сети",g.capacity.toString());valueRow(b,"Розничная цена рынка",money(g.referencePrice.toLong()));valueRow(b,"Выпущено / продано за прошлый месяц","${g.modelProduced(name)?.toString()?:"—"} / ${g.retailLast(name)}")

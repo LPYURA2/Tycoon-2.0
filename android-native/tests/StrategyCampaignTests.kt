@@ -101,5 +101,20 @@ fun strategyCampaignTests(){
         check(g.worldEvents().any{it.id=="crisis"}&&g.projects.single().sold>0)
         report(g,"regional_network",made,low,foreign)
     }
-    println("$passed/3 Strategy campaigns PASS")
+    test("expensive unsold cars tie up cash; stock control and repricing restore trade"){
+        val normal=game();normal.enableCompetitivePricing();launch(normal,1,5500,10)
+        val costly=Game.decode(normal.edition,normal.encode())
+        val base=normal.retailPotential("First",normal.home,5500)
+        val expensive=normal.retailPotential("First",normal.home,1_000_000)
+        check(base>0&&expensive==0)
+        costly.updateSeries("First",1_000_000,10,null);costly.setStockTarget("First",20)
+        repeat(6){tick(normal);tick(costly)}
+        check(normal.projects.single().sold>0&&costly.projects.single().sold==0L)
+        check(costly.finishedStock("First") in 1L..20L&&costly.cash<normal.cash)
+        val before=costly.cash;costly.updateSeries("First",5500,0,null)
+        repeat(6){tick(costly)}
+        check(costly.projects.single().sold>0&&costly.finishedStock("First")==0L&&costly.cash>before)
+        println("STRATEGY_PRICE_RISK basePotential=$base excessivePotential=$expensive recoveredSales=${costly.projects.single().sold} recoveredCash=${costly.cash}")
+    }
+    println("$passed/4 Strategy campaigns PASS")
 }

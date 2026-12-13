@@ -474,6 +474,20 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     }
     private fun customerVehicle(p:Product,company:String)=if(company==owner)estimateVehicle(p.models,bodyAssignments[p.name],runningGear[p.name]?:RunningGear(),componentSelection(p.name)) else VehicleEngineering.estimate(p.models,null,RunningGear(),true)
     fun customerAppeal(name:String,country:Country,price:Int=products.first{it.name==name}.price):Map<CustomerGroup,Int>{require(price>0);val p=products.first{it.name==name};val v=customerVehicle(p,owner);return CustomerGroup.entries.associateWith{val score=marketAppeal(it,v,p.models[0],productQuality(p,owner),price,marketReference(country));if(lifecycleMarkets)maxOf(1,score*modelFit(name,it).percent/100)else score}}
+    /** Upper bound before rival allocation, stock, other models and delivery. Never a sales promise. */
+    fun retailPotential(name:String,country:Country,price:Int):Int{
+        require(extendedCatalog&&historical&&customerMarkets&&price in 1..1000000)
+        val p=products.first{it.name==name};require(p.kind=="Автомобиль")
+        if(!territoryAvailable(country)||marketCapacity(country)<=0)return 0
+        val v=customerVehicle(p,owner);val quality=productQuality(p,owner);val reference=marketReference(country)
+        val groups=CustomerMarket.demand(addressableDemand(country),country,month)
+        val ceiling=CustomerGroup.entries.sumOf{group->
+            val raw=marketAppeal(group,v,p.models[0],quality,price,reference)
+            val base=DemandModel.quota(groups.getValue(group),raw,memory.weight(productId(name)),CustomerMarket.willingness(group,reference),price,true)
+            if(lifecycleMarkets)ModelLifecycle.fit(group,v,quality,month).quota(base)else base
+        }
+        return minOf(ceiling,marketCapacity(country))
+    }
     private fun allocateCustomers(rows:List<Triple<String,String,Product>>,country:Country,total:Int,limits:Map<String,Int>,stock:(String,String,Product)->Int):Map<String,Int>{
         val groups=CustomerMarket.demand(total,country,month);val reference=marketReference(country)
         val offers=rows.map{(company,id,p)->val v=customerVehicle(p,company);val quality=productQuality(p,company);val raw=CustomerGroup.entries.associateWith{marketAppeal(it,v,p.models[0],quality,p.price,reference)};val fit=CustomerGroup.entries.associateWith{ModelLifecycle.fit(it,v,quality,month)};val scores=raw.mapValues{(group,score)->if(lifecycleMarkets)maxOf(1,score*fit.getValue(group).percent/100)else score};val ceilings=CustomerGroup.entries.associateWith{g->val base=DemandModel.quota(groups.getValue(g),raw.getValue(g),memory.weight(id),CustomerMarket.willingness(g,reference),p.price,true);if(lifecycleMarkets)fit.getValue(g).quota(base)else base};val visibility=if(company==owner)scores.mapValues{(group,score)->score*(100+marketingLift(p.name,country,group))/100}else scores;CustomerOffer(id,company,stock(company,id,p),visibility,ceilings)}
