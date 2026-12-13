@@ -140,5 +140,20 @@ fun modelRetailMarketTests(){
         check(g.publicReviews(true,"Car").first().assessment==old)
         check(g.publicReviews()==rows)
     }
-    println("$passed/9 Model markets PASS")
+    test("public search combines stable sale and review records without private research"){
+        val g=game();g.enableAutonomousIndustry();repeat(18){g.advance()}
+        val all=g.publicPublications()
+        check(all.isNotEmpty()&&all.map{it.id}.distinct().size==all.size)
+        check(all.zipWithNext().all{(a,b)->a.month>=b.month})
+        val car=g.publicPublications("  mArKeTs   cAr  ")
+        check(car.isNotEmpty()&&car.all{it.own&&it.model=="Car"})
+        check(car.count{it.kind==PublicationKind.COMMERCIAL}==1)
+        check(g.publicPublications("Car",PublicationKind.REVIEW).all{it.review!=null})
+        check(g.publicPublications("несуществующий запрос").isEmpty())
+        check(all.none{it.kind==PublicationKind.COMMERCIAL&&it.review!=null})
+        check(Game.decode(g.edition,g.encode()).publicPublications()==all)
+        val old=car.first();g.updateSeries("Car",1000000,10,null)
+        check(g.publicPublications("Markets Car").first()==old)
+    }
+    println("$passed/10 Model markets PASS")
 }

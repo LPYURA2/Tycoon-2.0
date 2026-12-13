@@ -763,6 +763,22 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
             else PublicModelReview(row.first,row.third.name,own,review)
         }
     }
+    /** Public facts only: no private research, contracts, account balances or raw internal news. */
+    fun publicPublications(query:String="",kind:PublicationKind?=null):List<PublicPublication>{
+        val catalogue=marketRows().associateBy{it.second}
+        val facts=memory.milestones.filter{it.stage=="commercial"}.mapNotNull{fact->
+            val row=catalogue[fact.product]?:return@mapNotNull null
+            PublicPublication("sale:"+fact.product,fact.month,row.first,row.third.name,row.first==owner,PublicationKind.COMMERCIAL)
+        }
+        val reviews=publicReviews().map{entry->
+            val q=entry.assessment
+            PublicPublication("review:"+q.product+":"+q.month,q.month,entry.company,entry.model,entry.own,PublicationKind.REVIEW,q)
+        }
+        val words=query.trim().split(Regex("\\s+")).filter{it.isNotBlank()}
+        return (facts+reviews).filter{p->
+            (kind==null||p.kind==kind)&&words.all{word->(p.company+" "+p.model+" "+p.kind.title).contains(word,ignoreCase=true)}
+        }.sortedWith(compareByDescending<PublicPublication>{it.month}.thenBy{it.id})
+    }
     val verifiedHistory get()=memory.completeHistory
     fun firstIn(scope:String,stage:String)=if(historical) null else memory.first(scope,stage)
     var rivalResearchDue = -1; private set

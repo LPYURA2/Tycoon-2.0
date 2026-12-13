@@ -217,6 +217,7 @@ class MainActivity : Activity() {
     private fun automotiveNews(initial:Int=0){form("Новости",fixedBody=true){b->val g=game!!
         val title=if(g.year<1995)"Отраслевая пресса"else "АвтоNet · отраслевые публикации"
         heading(b,title)
+        button(b,"Поиск публикаций"){publicationSearch()}
         section(b,listOf("Все события","Важные события","Обзоры моделей","История технологий","Конкурент"),initial,fixed=true){index,right->
             when(index){
                 2->{heading(right,"Оценки покупателей");label(right,"Архив оценок симуляции после розничных продаж. Не опросы владельцев и не испытания долговечности.");button(right,"Открыть архив обзоров"){reviewArchive()};val latest=g.publicReviews().take(3);if(latest.isEmpty())label(right,"Обзоры появятся после розничных продаж.");for(review in latest){valueRow(right,review.company+" · "+review.model,eventDate(review.assessment.month));valueRow(right,"Экономные / энтузиасты","${review.assessment.value} / ${review.assessment.enthusiast}");divider(right)}}
@@ -225,6 +226,27 @@ class MainActivity : Activity() {
                 else->{val items=g.news.asReversed().filter{index==0||it.important}.take(100);if(items.isEmpty())label(right,"Нет событий");for(n in items){label(right,eventDate(n.month));label(right,n.text);divider(right)};label(right,"Последние 100 событий выбранного раздела.")}
             }
         }
+    }}
+    private fun publicationSearch(query:String="",initial:Int=0,page:Int=0){form("Поиск публикаций",freezeClock=true,fixedBody=true,pinFooter=true){b->
+        val g=game!!;val bar=split(b);val field=input(bar,"Компания или модель",query).apply{layoutParams=LinearLayout.LayoutParams(0,-2,3f);contentDescription="Запрос публикаций"}
+        var selected=initial
+        button(bar,"Найти"){publicationSearch(field.text.toString(),selected,0)}
+        button(bar,"Сбросить"){publicationSearch("",selected,0)}
+        section(b,listOf("Все публикации","Первые продажи","Обзоры"),initial,fixed=true){index,right->
+            selected=index
+            val kind=when(index){1->PublicationKind.COMMERCIAL;2->PublicationKind.REVIEW;else->null}
+            val items=g.publicPublications(query,kind);val maxPage=((items.size-1).coerceAtLeast(0))/12;val current=if(index==initial)page.coerceIn(0,maxPage)else 0
+            valueRow(right,"Найдено публикаций",items.size.toString());label(right,"Страница ${current+1} из ${maxPage+1}")
+            if(items.isEmpty())label(right,"Ничего не найдено.")
+            for(p in items.drop(current*12).take(12)){
+                heading(right,p.model);label(right,p.company+" · "+eventDate(p.month)+" · "+p.kind.title)
+                p.review?.let{q->valueRow(right,"Цена на дату оценки",money(q.price.toLong()));valueRow(right,"Экономные / энтузиасты","${q.value}/100 · ${q.enthusiast}/100")}
+                if(p.own)button(right,"Открыть модель"){modelWorkspace(p.model,3)}
+                divider(right)
+            }
+            if(items.size>12){val pages=split(right);if(current>0)button(pages,"Предыдущая страница"){publicationSearch(query,index,current-1)};if(current<maxPage)button(pages,"Следующая страница"){publicationSearch(query,index,current+1)}}
+        }
+        button(b,"К новостям"){automotiveNews()}
     }}
     private fun reviewArchive(model:String?=null,initial:Int=0){form("Архив обзоров",freezeClock=true,fixedBody=true,pinFooter=true){b->
         val g=game!!;heading(b,model?:"Автомобильные обзоры");label(b,"Исторические оценки на дату публикации. Цена и ориентир рынка сохранены на ту дату.")
