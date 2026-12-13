@@ -29,3 +29,6 @@ data class Facility(val name:String,val kind:FacilityKind,val due:Int,val countr
 
 /** Physical cargo, removed from origin until delivery. */
 data class PlantShipment(val from:String,val to:String,val id:String,val quantity:Int,val due:Int)
+
+/** Paid cargo bound for a dealer market, including cargo awaiting unloading. */
+data class DealerShipment(val from:String,val country:Country,val model:String,val quantity:Int,val due:Int)

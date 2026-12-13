@@ -67,5 +67,42 @@ fun logisticsTests(){
         check(g.siteInventory("US",id)==1&&control.siteInventory("US",id)==1)
         check(control.cash-g.cash==11900L&&g.inTransit.isEmpty())
     }
-    println("$passed/10 Logistics PASS")
+    test("international direct cargo is paid once, delayed and survives disabling and save"){
+        val g=ready();val id="model:Car"
+        for(role in g.roles("Автомобиль")){val part="part:$role:0";check(g.buy(part,2,3000)==2);g.dispatch("Мастерская","US",part,2)}
+        g.configureSeries("Car",9000,2,null,0);repeat(2){g.advance()}
+        check(g.siteInventory("US",id)==2)
+        g.configureSeries("Car",9000,0,null,1);val control=Game.decode(g.edition,g.encode());g.setInternationalDealerSupply(true)
+        g.advance();control.advance()
+        val freight=g.tradeFreight(Country.US,g.home);val duration=g.tradeDuration(Country.US,g.home)
+        check(g.cash==control.cash-freight&&g.dealerInTransit.single().due==g.month+duration&&g.dealerInTransit.single().quantity==1)
+        check(g.siteInventory("US",id)==1&&g.marketStock("Car",g.home)==0&&g.finishedStock("Car")==2L)
+        val h=Game.decode(g.edition,g.encode());check(h.internationalDealerSupply&&h.dealerInTransit==g.dealerInTransit)
+        g.setInternationalDealerSupply(false);h.setInternationalDealerSupply(false)
+        repeat(duration){g.advance();h.advance();control.advance();check(g.cash==h.cash&&g.dealerInTransit==h.dealerInTransit)}
+        val sold=g.projects.single().sold
+        check(g.dealerInTransit.isEmpty()&&g.inventory(id)==0&&g.finishedStock("Car")+sold==2L)
+        check(g.marketStock("Car",g.home).toLong()+sold==1L&&g.cash-control.cash==sold*9000L-freight)
+    }
+    test("international cargo waits for dealer staff and remains in target stock"){
+        val g=ready();val id="model:Car";g.buildFacility("JP dealer",FacilityKind.DEALER,Country.JP);repeat(2){g.advance()}
+        for(role in g.roles("Автомобиль")){val part="part:$role:0";check(g.buy(part,2,3000)==2);g.dispatch("Мастерская","US",part,2)}
+        g.configureSeries("Car",9000,2,null,0);repeat(2){g.advance()}
+        g.configureSeries("Car",9000,0,null,1);g.setInternationalDealerSupply(true);g.advance()
+        check(g.dealerInTransit.size==2&&g.dealerInTransit.any{it.country==Country.JP})
+        g.setInternationalDealerSupply(false);g.configureStaff("JP dealer",0);g.configureSeries("Car",9000,0,null,0)
+        repeat(3){g.advance()}
+        check(g.dealerInTransit.single().country==Country.JP&&g.marketStock("Car",Country.JP)==0&&g.finishedStock("Car")==2L)
+        val h=Game.decode(g.edition,g.encode());check(h.dealerInTransit==g.dealerInTransit)
+        g.configureStaff("JP dealer",null);g.advance()
+        check(g.dealerInTransit.isEmpty()&&g.marketStock("Car",Country.JP)==1&&g.finishedStock("Car")==2L)
+    }
+    test("v40 migration and international route guard"){
+        val g=ready();g.setInternationalDealerSupply(true)
+        val p=java.util.Properties().apply{load(java.io.StringReader(g.encode()));setProperty("version","40");remove("internationalDealerSupply");remove("dealerShipments")}
+        val old=Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString())
+        check(!old.internationalDealerSupply&&old.dealerInTransit.isEmpty())
+        check(runCatching{Game(Edition.automotive,"Player").setInternationalDealerSupply(true)}.isFailure)
+    }
+    println("$passed/13 Logistics PASS")
 }
