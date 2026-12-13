@@ -60,4 +60,5 @@ fun main() {
     operationsTests()
     strategyCampaignTests()
     companyPulseTests()
+    modelWorkspaceTests()
 }
