@@ -80,7 +80,26 @@ def saved():
 
 def start():
     adb("shell","am","start","-W","-n",PKG+"/org.tycoon2.nativegame.MainActivity")
-    time.sleep(2)
+    # A clean Android image may display the system's first-use immersive tutorial.
+    # Acknowledge only that exact system-owned window, as a real user would.
+    deadline=time.monotonic()+25
+    while time.monotonic()<deadline:
+        tree=hierarchy()
+        nodes=list(tree.iter("node"))
+        tutorial=any(n.get("package")=="android" and
+                     n.get("resource-id")=="android:id/immersive_cling_title" for n in nodes)
+        if tutorial:
+            ok=next((n for n in nodes if n.get("package")=="android" and
+                     n.get("resource-id")=="android:id/ok"),None)
+            if ok is not None:
+                screenshot("00-android-fullscreen-tutorial")
+                tap(ok)
+                print("Acknowledged Android immersive tutorial")
+        elif any(n.get("package")==PKG and n.get("resource-id")==PKG+":id/new_game"
+                 for n in nodes):
+            return
+        time.sleep(.5)
+    raise AssertionError("Automotive main menu did not become available")
 
 def wait_saved(predicate,seconds):
     deadline=time.monotonic()+seconds

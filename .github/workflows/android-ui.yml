@@ -53,6 +53,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Preserve accepted 0.63 UI evidence in its release
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
