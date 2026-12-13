@@ -64,4 +64,5 @@ fun main() {
     engineeringRoadmapTests()
     techniqueTreeTests()
     designerGuideTests()
+    designerProgressTests()
 }
