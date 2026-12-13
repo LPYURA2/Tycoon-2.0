@@ -71,4 +71,5 @@ fun main() {
     designerReadinessTests()
     operatingPlannerTests()
     designerComparisonTests()
+    enginePresetTests()
 }
