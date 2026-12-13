@@ -62,7 +62,7 @@ fun strategyCampaignTests(){
     }
     test("360 months regional expansion, direct freight, modernization and historical crisis"){
         var g=game();launch(g,1,6500,10);g.setStockTarget("First",20)
-        var made=0L;var low=g.cash;var foreign=0L;var cargoSeen=false;var regionalMade=0L
+        var made=0L;var low=g.cash;var foreign=0L;var cargoSeen=false;var regionalMade=0L;var usSales=0L;var jpSales=0L
         while(g.month<360){
             if(g.month>=24&&g.facilityProjects.isEmpty()&&g.cash>=120000){
                 g.buildFacility("US Plant",FacilityKind.ASSEMBLY,Country.US)
@@ -72,6 +72,9 @@ fun strategyCampaignTests(){
             }
             val plant=g.facilityProjects.firstOrNull{it.name=="US Plant"&&it.due<=g.month}
             if(plant!=null&&!g.regionalLogistics){
+                // Deliberate export strategy: keep a smaller US retail channel and export surplus.
+                // With full local capacity (20) and plan 8, local-first dispatch can legitimately consume every car.
+                g.configureStaff("US Dealer",4)
                 g.enableRegionalLogistics();g.assignSite("First",plant.name);g.setAutoLogistics(true);g.setDirectDealerSupply(true);g.setInternationalDealerSupply(true)
                 g.updateSeries("First",7400,8,null);g.setStockTarget("First",24)
             }
@@ -84,12 +87,17 @@ fun strategyCampaignTests(){
                 g.updateSeries("First",price,8,null)
             }
             low=minOf(low,g.cash);tick(g);made+=g.operationsHistory.last().made;low=minOf(low,g.cash)
-            foreign+=g.marketSales(Country.US)+g.marketSales(Country.JP)
+            usSales+=g.marketSales(Country.US);jpSales+=g.marketSales(Country.JP);foreign=usSales+jpSales
             regionalMade+=(g.siteOutput("US Plant")?:0)
             if(g.dealerInTransit.isNotEmpty())cargoSeen=true
             if(g.month in listOf(60,120,129,144,180,240,300,345,360))g=restored(g)
         }
-        check(g.regionalLogistics&&regionalMade>0&&foreign>0&&cargoSeen){"International strategy did not exercise regional assembly and direct cargo"}
+        println("STRATEGY_COVERAGE regional=${g.regionalLogistics} regionalMade=$regionalMade usSales=$usSales jpSales=$jpSales directCargoSeen=$cargoSeen cash=${g.cash} stock=${g.finishedStock("First")} facilities=${g.facilityProjects}")
+        check(g.regionalLogistics){"Regional logistics never activated"}
+        check(regionalMade>0){"No regional production"}
+        check(foreign>0){"No foreign retail sales"}
+        check(cargoSeen){"No direct international cargo"}
+        check(usSales>0&&jpSales>0){"Regional strategy must actually sell in both foreign markets"}
         check(g.worldEvents().any{it.id=="crisis"}&&g.projects.single().sold>0)
         report(g,"regional_network",made,low,foreign)
     }

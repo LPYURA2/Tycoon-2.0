@@ -104,5 +104,20 @@ fun logisticsTests(){
         check(!old.internationalDealerSupply&&old.dealerInTransit.isEmpty())
         check(runCatching{Game(Edition.automotive,"Player").setInternationalDealerSupply(true)}.isFailure)
     }
-    println("$passed/13 Logistics PASS")
+    test("local dealer receives priority and export uses physical surplus"){
+        val g=ready();val id="model:Car"
+        g.buildFacility("US dealer",FacilityKind.DEALER,Country.US);repeat(2){g.advance()}
+        g.configureStaff("US dealer",1)
+        for(role in g.roles("Автомобиль")){val part="part:$role:0";check(g.buy(part,2,3000)==2);g.dispatch("Мастерская","US",part,2)}
+        g.configureSeries("Car",9000,2,null,0);repeat(2){g.advance()}
+        check(g.siteInventory("US",id)==2)
+        g.configureSeries("Car",9000,0,null,1);g.setDirectDealerSupply(true);g.setInternationalDealerSupply(true)
+        val before=g.projects.single().sold;g.advance()
+        check(g.siteInventory("US",id)==0)
+        check(g.dealerInTransit.single().let{it.from=="US"&&it.country==g.home&&it.quantity==1})
+        val sold=g.projects.single().sold-before
+        check(g.marketStock("Car",Country.US).toLong()+sold==1L&&g.finishedStock("Car")+sold==2L)
+        check(Game.decode(g.edition,g.encode()).dealerInTransit==g.dealerInTransit)
+    }
+    println("$passed/14 Logistics PASS")
 }
