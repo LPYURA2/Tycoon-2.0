@@ -5,7 +5,7 @@ plugins {
 android {
     namespace = "org.tycoon2.nativegame"
     compileSdk = 35
-    defaultConfig { minSdk = 24; targetSdk = 35; versionCode = 102; versionName = "0.93-native" }
+    defaultConfig { minSdk = 24; targetSdk = 35; versionCode = 103; versionName = "0.94-native" }
     val stableStore = System.getenv("TYCOON_KEYSTORE_FILE")
     val stablePassword = System.getenv("TYCOON_KEYSTORE_PASSWORD")
     if (!stableStore.isNullOrBlank()) {

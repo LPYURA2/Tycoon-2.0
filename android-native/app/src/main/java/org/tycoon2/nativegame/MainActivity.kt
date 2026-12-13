@@ -1409,13 +1409,48 @@ class BodyPreview(context:android.content.Context):View(context){
 /** Original live transmission diagram; gear radii are illustrative, not tooth geometry. */
 class TransmissionPreview(context:android.content.Context):View(context){
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG);private var design:TransmissionDesign?=null
-    fun update(d:TransmissionDesign?){design=d;contentDescription=d?.let{"${it.type.title}, ${it.torqueLimit} Н·м"}?:"Проверьте параметры";invalidate()}
-    override fun onDraw(c:Canvas){super.onDraw(c);c.drawColor(Color.rgb(224,231,234));val d=design?:return;val scale=minOf(width/420f,height/220f);if(scale<=0)return;c.save();c.translate((width-420*scale)/2,(height-220*scale)/2);c.scale(scale,scale)
-        fun rect(x:Float,y:Float,w:Float,h:Float,rgb:Int){paint.color=rgb or (0xff shl 24);c.drawRoundRect(x,y,x+w,y+h,5f,5f,paint)}
-        fun disk(x:Float,y:Float,r:Float){paint.color=Color.rgb(83,108,119);c.drawCircle(x,y,r,paint);paint.color=Color.rgb(174,190,195);c.drawCircle(x,y,r*.68f,paint);paint.color=Color.rgb(52,71,80);c.drawCircle(x,y,r*.22f,paint)}
-        rect(15f,25f,390f,155f,0xC5D0D3);rect(32f,80f,356f,8f,0x344750);rect(32f,133f,356f,8f,0x344750)
-        if(d.type==TransmissionType.CVT){disk(125f,84f,32f+d.first/100f);disk(285f,137f,32f+d.last/100f);paint.color=Color.rgb(54,135,119);paint.strokeWidth=8f;c.drawLine(125f,51f,285f,105f,paint);c.drawLine(125f,117f,285f,169f,paint)}else{for((i,r) in d.ratios.withIndex()){val x=48f+i*(310f/(d.gears-1));val a=(12+r*4).toFloat();disk(x,84f,a);disk(x,137f,53-a)};if(d.type!=TransmissionType.MANUAL)disk(35f,110f,if(d.type==TransmissionType.DCT)22f else 17f)}
-        paint.color=Color.rgb(52,71,80);paint.textSize=13f;c.drawText("${d.type.title} · ${d.torqueLimit} Н·м · главная пара ${d.finalDrive/100.0}",22f,205f,paint);c.restore()
+    fun update(d:TransmissionDesign?){design=d;contentDescription=d?.let{"Схема трансмиссии · ${it.type.title}, ${it.torqueLimit} Н·м"}?:"Проверьте параметры";invalidate()}
+    override fun onDraw(c:Canvas){
+        super.onDraw(c);c.drawColor(Color.rgb(244,247,247));val d=design?:return
+        val scale=minOf(width/460f,height/250f);if(scale<=0)return;c.save();c.translate((width-460*scale)/2,(height-250*scale)/2);c.scale(scale,scale)
+        val ink=Color.rgb(48,65,73)
+        fun rect(x:Float,y:Float,w:Float,h:Float,rgb:Int){paint.shader=null;paint.style=Paint.Style.FILL;paint.color=rgb or (0xff shl 24);c.drawRoundRect(x,y,x+w,y+h,5f,5f,paint)}
+        fun metal(x:Float,y:Float,w:Float,h:Float){
+            paint.style=Paint.Style.FILL;paint.shader=android.graphics.LinearGradient(0f,y,0f,y+h,intArrayOf(Color.rgb(225,234,236),Color.rgb(128,148,157),Color.rgb(190,204,208)),null,android.graphics.Shader.TileMode.CLAMP)
+            c.drawRoundRect(x,y,x+w,y+h,5f,5f,paint);paint.shader=null
+        }
+        fun disk(x:Float,y:Float,r:Float,teeth:Boolean){
+            val path=android.graphics.Path()
+            val n=if(teeth)20 else 48
+            for(i in 0 until n*4){val t=i*2*Math.PI/(n*4);val radius=if(teeth&&i%4 in 1..2)r else if(teeth)r*.86f else r;val px=x+(radius*kotlin.math.cos(t)).toFloat();val py=y+(radius*kotlin.math.sin(t)).toFloat();if(i==0)path.moveTo(px,py)else path.lineTo(px,py)}
+            path.close();paint.color=ink;c.drawPath(path,paint)
+            paint.shader=android.graphics.LinearGradient(x-r,y-r,x+r,y+r,intArrayOf(Color.rgb(228,235,236),Color.rgb(100,125,137),Color.rgb(199,212,216)),null,android.graphics.Shader.TileMode.CLAMP)
+            c.drawCircle(x,y,r*.79f,paint);paint.shader=null
+            paint.color=Color.rgb(71,93,103);c.drawCircle(x,y,r*.48f,paint)
+            paint.color=Color.rgb(187,203,208);c.drawCircle(x,y,r*.29f,paint)
+            paint.color=ink;c.drawCircle(x,y,r*.12f,paint)
+        }
+        fun caption(text:String,x:Float,y:Float,size:Float=12f){paint.shader=null;paint.color=ink;paint.textSize=size;paint.textAlign=Paint.Align.CENTER;c.drawText(text,x,y,paint)}
+        caption(d.type.title+" · условный разрез",230f,19f,15f)
+        rect(15f,34f,430f,168f,0x40525A);metal(22f,41f,416f,154f);rect(34f,52f,392f,132f,0x344750)
+        for(x in listOf(27f,433f))for(y in listOf(45f,191f)){paint.color=ink;c.drawCircle(x,y,4f,paint);paint.color=Color.rgb(207,219,222);c.drawCircle(x,y,2f,paint)}
+        if(d.type==TransmissionType.CVT){
+            val a=30f+d.first/100f;val z=30f+d.last/100f
+            disk(133f,103f,a,false);disk(327f,137f,z,false)
+            paint.color=Color.rgb(54,135,119);paint.strokeWidth=8f;paint.strokeCap=Paint.Cap.ROUND
+            c.drawLine(133f,103f-a,327f,137f-z,paint);c.drawLine(133f,103f+a,327f,137f+z,paint)
+            caption("${d.first/100.0} – ${d.last/100.0}",230f,218f)
+        }else{
+            metal(38f,89f,384f,10f);metal(38f,143f,384f,10f)
+            for((i,ratio) in d.ratios.withIndex()){
+                val x=66f+i*(328f/(d.gears-1));val a=(11+ratio*4).toFloat().coerceIn(13f,31f)
+                disk(x,94f,a,true);disk(x,148f,54f-a,true)
+                caption((i+1).toString(),x,218f,13f)
+            }
+            if(d.type!=TransmissionType.MANUAL)caption(if(d.type==TransmissionType.DCT)"DCT · условная схема" else "АКПП · условная схема",230f,234f,11f)
+        }
+        caption("${d.torqueLimit} Н·м · главная пара ${d.finalDrive/100.0}",230f,247f,11f)
+        c.restore();paint.shader=null
     }
 }
 
@@ -1433,13 +1468,32 @@ class EnginePreview(context:android.content.Context):View(context){
     var cutaway=false;set(value){field=value;invalidate()}
     var phase=0.0;set(value){field=value;cutaway=true;invalidate()}
     fun update(d:EngineDesign?){model=d?.let{EngineVisual(it)};contentDescription=d?.let{"${it.layout.name}, ${it.displacement} см³, ${EngineVisual(it).valveLabel}, ${it.bore} × ${it.stroke} мм"}?:"Проверьте параметры";invalidate()}
-    private fun color(rgb:Int){paint.color=rgb or (0xff shl 24);paint.style=Paint.Style.FILL}
+    private fun color(rgb:Int){paint.shader=null;paint.color=rgb or (0xff shl 24);paint.style=Paint.Style.FILL}
     private fun rect(c:Canvas,x:Float,y:Float,w:Float,h:Float,rgb:Int){color(rgb);c.drawRect(x,y,x+w,y+h,paint)}
     private fun line(c:Canvas,x:Float,y:Float,z:Float,w:Float,rgb:Int,thick:Float=3f){color(rgb);paint.strokeWidth=thick;paint.strokeCap=Paint.Cap.ROUND;c.drawLine(x,y,z,w,paint)}
     private fun circle(c:Canvas,x:Float,y:Float,r:Float,rgb:Int){color(rgb);c.drawCircle(x,y,r,paint)}
     private fun poly(c:Canvas,p:FloatArray,rgb:Int){val path=android.graphics.Path();path.moveTo(p[0],p[1]);for(i in 2 until p.size step 2)path.lineTo(p[i],p[i+1]);path.close();color(rgb);c.drawPath(path,paint)}
     private fun text(c:Canvas,s:String,x:Float,y:Float,size:Float=12f){color(0x344750);paint.textSize=size;paint.textAlign=Paint.Align.CENTER;c.drawText(s,x,y,paint)}
-    private fun block(c:Canvas,x:Float,y:Float,w:Float,h:Float,depth:Float,front:Int,top:Int,side:Int){val dx=depth*.62f;val dy=depth*.35f;poly(c,floatArrayOf(x,y,x+dx,y-dy,x+w+dx,y-dy,x+w,y),top);poly(c,floatArrayOf(x+w,y,x+w+dx,y-dy,x+w+dx,y+h-dy,x+w,y+h),side);rect(c,x,y,w,h,front)}
+    private fun block(c:Canvas,x:Float,y:Float,w:Float,h:Float,depth:Float,front:Int,top:Int,side:Int){
+        if(w<=0||h<=0)return
+        val dx=depth*.62f;val dy=depth*.35f
+        fun shade(rgb:Int,amount:Float):Int{
+            fun component(v:Int)=if(amount>=0)(v+(255-v)*amount).toInt()else(v*(1+amount)).toInt()
+            return Color.rgb(component((rgb shr 16) and 255),component((rgb shr 8) and 255),component(rgb and 255))
+        }
+        fun face(points:FloatArray,rgb:Int,from:Float,to:Float){
+            val path=android.graphics.Path().apply{moveTo(points[0],points[1]);for(i in 2 until points.size step 2)lineTo(points[i],points[i+1]);close()}
+            paint.style=Paint.Style.FILL;paint.shader=android.graphics.LinearGradient(0f,from,0f,to,intArrayOf(shade(rgb,.24f),shade(rgb,-.19f)),null,android.graphics.Shader.TileMode.CLAMP)
+            c.drawPath(path,paint);paint.shader=null;paint.color=shade(rgb,-.42f);paint.style=Paint.Style.STROKE;paint.strokeWidth=1.5f;paint.strokeJoin=Paint.Join.ROUND;c.drawPath(path,paint);paint.style=Paint.Style.FILL
+        }
+        face(floatArrayOf(x,y,x+dx,y-dy,x+w+dx,y-dy,x+w,y),top,y-dy,y)
+        face(floatArrayOf(x+w,y,x+w+dx,y-dy,x+w+dx,y+h-dy,x+w,y+h),side,y-dy,y+h)
+        face(floatArrayOf(x,y,x+w,y,x+w,y+h,x,y+h),front,y,y+h)
+        if(h>=20f&&w>=24f){
+            for(bx in listOf(x+8f,x+w-8f)){circle(c,bx,y+7f,3.8f,0x394A53);circle(c,bx,y+6.5f,2.1f,0xC5D0D3)}
+            line(c,x+3f,y+h-3f,x+w-3f,y+h-3f,shade(front,-.32f) and 0xffffff,1.8f)
+        }
+    }
     private fun drawRotary(c:Canvas,m:EngineVisual,scene:Float){
         val d=m.design;val r=d.bore.toFloat();val e=r/5;val cy=145f;val offset=r+e+18;val half=scene/2
         for(i in 0..1){val cx=half+(if(i==0)-offset else offset);val outline=android.graphics.Path()
@@ -1460,7 +1514,7 @@ class EnginePreview(context:android.content.Context):View(context){
         if(d.turbo){circle(c,start+length+22,143f,17f,0x40525A);circle(c,start+length+22,143f,9f,0xA9BBC0)}
         text(c,if(cutaway)"Разрез двух рядов цилиндров (схема)" else "Два ряда цилиндров · ${m.fuelLabel}",scene/2,263f);text(c,d.cam.title+(if(d.vvt)" · VVT" else "")+(if(d.turbo)" · Turbo ${d.boostKpa} кПа" else ""),scene/2,283f)
     }
-    override fun onDraw(c:Canvas){super.onDraw(c);c.drawColor(Color.rgb(224,231,234));val m=model;if(m==null){text(c,"Проверьте параметры",width/2f,height/2f,14f*resources.displayMetrics.density);return};val scene=maxOf(530f,m.blockLength.toFloat()+m.blockWidth.toFloat()*.62f+70);val scale=minOf(width/scene,height/300f);if(scale<=0)return;c.save();c.translate((width-scene*scale)/2,(height-300*scale)/2);c.scale(scale,scale)
+    override fun onDraw(c:Canvas){super.onDraw(c);c.drawColor(Color.rgb(244,247,247));val m=model;if(m==null){text(c,"Проверьте параметры",width/2f,height/2f,14f*resources.displayMetrics.density);return};val scene=maxOf(530f,m.blockLength.toFloat()+m.blockWidth.toFloat()*.62f+70);val scale=minOf(width/scene,height/300f);if(scale<=0)return;c.save();c.translate((width-scene*scale)/2,(height-300*scale)/2);c.scale(scale,scale)
         val length=m.blockLength.toFloat();val depth=m.blockWidth.toFloat();val x=(scene-length-depth*.62f)/2;val d=m.design;val cylinders=m.cylinders(phase)
         if(d.rotary){drawRotary(c,m,scene);c.restore();return}
         if(d.layout.banks==2){drawBanked(c,m,scene,cylinders);c.restore();return}
