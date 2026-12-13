@@ -142,6 +142,12 @@ class Commerce {
         val next=Math.addExact(dealerStock(company,product),n)
         debit(company,n.toLong()*freight);stocks[company to product]=stock(company,product)-n;dealerStocks[company to product]=next;return n
     }
+    // Arrival from a regional inventory; Game owns the corresponding withdrawal and freight debit.
+    internal fun receiveLocalDealer(company:String,product:String,country:Country?,quantity:Int){
+        require(makers[product]==company && quantity>0 && country!=Country.LOCAL)
+        if(country==null){val key=company to product;dealerStocks[key]=Math.addExact(dealerStock(company,product),quantity)}
+        else{val key=Triple(company,product,country);exportStocks[key]=Math.addExact(exportStock(company,product,country),quantity)}
+    }
     fun retailDealer(company:String,product:String,demand:Int,price:Int):Int {
         require(makers[product]==company && demand>=0 && price>0)
         val n=minOf(dealerStock(company,product),demand);val cash=Math.addExact(balance(company),n.toLong()*price)

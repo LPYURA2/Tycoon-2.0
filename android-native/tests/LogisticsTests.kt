@@ -34,5 +34,28 @@ fun logisticsTests(){
         val legacy=Game(Edition.automotive,"Player")
         check(runCatching{legacy.setAutomaticFinishedFreight(true)}.isFailure)
     }
-    println("$passed/7 Logistics PASS")
+    test("local dealer delivery bypasses central stock and conserves cars"){
+        val g=ready();val id="model:Car"
+        g.buildFacility("US dealer",FacilityKind.DEALER,Country.US);repeat(2){g.advance()}
+        for(role in g.roles("Автомобиль")){val part="part:$role:0";check(g.buy(part,2,3000)==2);g.dispatch("Мастерская","US",part,2)}
+        g.configureSeries("Car",9000,2,null,0);repeat(2){g.advance()}
+        check(g.siteInventory("US",id)==2)
+        g.configureSeries("Car",9000,0,null,1);g.setDirectDealerSupply(true)
+        val h=Game.decode(g.edition,g.encode());check(h.directDealerSupply)
+        val control=Game.decode(g.edition,g.encode());control.setDirectDealerSupply(false)
+        val sold=g.projects.single().sold;g.advance();h.advance();control.advance()
+        val retail=g.projects.single().sold-sold
+        check(retail in 0L..1L&&g.siteInventory("US",id)==1&&g.inventory(id)==0&&g.inTransit.isEmpty())
+        check(g.marketStock("Car",Country.US).toLong()+retail==1L&&g.finishedStock("Car")+retail==2L)
+        check(g.cash-control.cash==retail*9000L-g.tradeFreight(Country.US,Country.US))
+        check(g.cash==h.cash&&g.finishedStock("Car")==h.finishedStock("Car"))
+    }
+    test("direct supply requires logistics and v36 retains manual mode"){
+        val g=ready();g.setDirectDealerSupply(true)
+        val p=java.util.Properties().apply{load(java.io.StringReader(g.encode()));setProperty("version","36");remove("directDealerSupply")}
+        val old=Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString())
+        check(!old.directDealerSupply&&old.regionalLogistics)
+        check(runCatching{Game(Edition.automotive,"Player").setDirectDealerSupply(true)}.isFailure)
+    }
+    println("$passed/9 Logistics PASS")
 }
