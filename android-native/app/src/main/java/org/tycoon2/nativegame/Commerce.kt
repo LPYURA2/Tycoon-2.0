@@ -59,6 +59,7 @@ class Commerce {
     fun register(seller:String,product:String) { require(seller in wallets && product.isNotBlank() && product !in makers);makers[product]=seller }
     fun plantInfo(company:String)=plants.getValue(company)
     fun plant(company:String,capacity:Int,overhead:Int=0) { require(company in wallets && capacity>=0 && overhead>=0); plants[company]=Plant(capacity,overhead) }
+    internal fun setPlantOverhead(company:String,overhead:Int){require(overhead>=0);plants[company]=plants.getValue(company).copy(overhead=overhead)}
     fun list(seller:String,product:String,price:Int?) { require(makers[product]==seller && (price==null || price>0));if(price==null)listings.remove(product)else listings[product]=price }
     private fun validate(o:Offer) { require(o.seller!=o.buyer && o.buyer in wallets && makers[o.product]==o.seller && o.quantity>0 && o.price>0) }
     private fun transfer(o:Offer) {

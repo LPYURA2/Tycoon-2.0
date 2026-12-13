@@ -328,19 +328,33 @@ class MainActivity : Activity() {
         val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(12,0,0,0)};split.addView(View(this).apply{setBackgroundColor(Color.rgb(197,209,213))},LinearLayout.LayoutParams(1,-1));split.addView(content,LinearLayout.LayoutParams(0,-2,3f))
         label(content,"Мощность сборочной сети");content.addView(TextView(this).apply{text=(g.lastAssemblyOutput?.let{"$it / "}?:"")+"${g.capacity} машин в месяц";textSize=22f;setTextColor(getColor(R.color.game_ink));setTypeface(null,android.graphics.Typeface.BOLD)})
         g.lastAssemblyOutput?.let{n->content.addView(ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=g.capacity;progress=n;contentDescription="Фактический выпуск $n из ${g.capacity}"},LinearLayout.LayoutParams(-1,12))}
-        label(content,"Сбыт: до ${g.dealerCapacity} машин в месяц")
+        label(content,"Сбыт: до ${g.dealerCapacity} машин в месяц");if(g.extendedCatalog){valueRow(content,"Сборка с учётом штата","${g.staffedAssemblyCapacity} / мес.");valueRow(content,"Сбыт с учётом штата","${g.staffedDealerCapacity} / мес.")}
         fun row(name:String,cap:String,state:String,heading:Boolean=false){val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;setPadding(0,8,0,8)};content.addView(line);for((i,value) in listOf(name,cap,state).withIndex()){line.addView(TextView(this).apply{text=value;textSize=if(heading)12f else 14f;setTextColor(getColor(if(heading)R.color.game_muted else if(i==2)R.color.game_blue else R.color.game_ink));if(i==0&&!heading)setTypeface(null,android.graphics.Typeface.BOLD)},LinearLayout.LayoutParams(0,-2,if(i==0)2f else 1f))};content.addView(View(this).apply{setBackgroundColor(Color.rgb(197,209,213))},LinearLayout.LayoutParams(-1,1))}
         row("Предприятие","Мощность","Состояние",true);row("Мастерская · "+g.territoryName(g.home),(g.siteOutput("Мастерская")?.let{"$it / "}?:"")+"10 / мес.","Введена");row("Первый автосалон · "+g.territoryName(g.home),"10 / мес.","Введён")
         for(f in g.facilityProjects){
             row(f.name+" · "+f.kind.title+" · "+g.territoryName(f.country),if(f.due<=g.month)(g.siteOutput(f.name)?.let{"$it / "}?:"")+"${f.units} / мес." else "—",if(f.due<=g.month)f.expansionDue?.let{"Расширение: ${it-g.month} мес."}?:"Введён" else "${f.due-g.month} мес.")
             if(g.extendedCatalog&&f.due<=g.month){
-                label(content,"Содержание: "+money(f.overhead.toLong())+"/мес.")
+                label(content,"Содержание: "+money(f.runningCost.toLong())+"/мес. · зарплаты включены: "+money(f.payroll))
+                label(content,"Персонал: ${f.staff} / ${f.units} · мощность с учётом штата: ${f.staffedUnits} / мес.")
+                button(content,"Управление персоналом · "+(if(f.staffTarget==null)"авто" else "вручную")){staffEditor(f.name)}
                 if(f.expansionDue==null)button(content,"Расширить · +10 / мес. · "+money(f.expansionCost)){
                     AlertDialog.Builder(this).setTitle("Расширить "+f.name+"?").setMessage("Инвестиция "+money(f.expansionCost)+" · "+f.expansionMonths+" мес.\nДополнительное содержание: "+money(f.expansionOverhead.toLong())+"/мес. после ввода. Текущие мощности продолжат работу.").setNegativeButton("Отмена",null).setPositiveButton("Инвестировать"){_,_->safe{g.expandFacility(f.name);save();refresh();facilityNetwork()}}.show()
                 }
             }
         }
         if(g.extendedCatalog){label(content,if(g.regionalLogistics)"Выпуск и раздельные склады предприятий" else "Выпуск по предприятиям · общий склад компании");button(content,"Назначить производство"){siteEditor()};button(content,"Склады и перевозки"){logisticsEditor()}}else label(content,"Снимок на момент открытия. Сборка объединена; дилерские запасы разделены по рынкам.");button(content,"Обновить"){facilityNetwork()}
+    }}
+    private fun staffEditor(name:String){form("Персонал"){b->val g=game!!;val f=g.facilityProjects.first{it.name==name}
+        heading(b,f.name);valueRow(b,"Мощность оборудования",f.units.toString()+"/мес.")
+        valueRow(b,"Штат",f.staff.toString()+" / "+f.units);valueRow(b,"Месячный фонд зарплат",money(f.payroll));valueRow(b,"Общее содержание",money(f.runningCost.toLong()))
+        label(b,"Условные единицы персонала. Одна единица обеспечивает до одной машины в месяц. Фонд зарплат входит в содержание, не списывается повторно. Настройка действует со следующего расчётного месяца.")
+        val n=input(b,"Численность штата",f.staff.toString(),true)
+        val preview=designText("");b.addView(preview)
+        fun update(){preview.text=runCatching{val count=n.text.toString().toInt();require(count in 0..f.units);val next=f.copy(staffTarget=count);"Мощность ${next.staffedUnits} / мес. · зарплаты "+money(next.payroll)+" · содержание "+money(next.runningCost.toLong())}.getOrElse{"Допустимый штат: 0–${f.units}"}}
+        n.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){update()};override fun afterTextChanged(s:android.text.Editable?){}});update()
+        button(b,"Установить штат"){g.configureStaff(name,n.text.toString().toInt());save();refresh();staffEditor(name)}
+        button(b,"Автоматически комплектовать штат"){g.configureStaff(name,null);save();refresh();staffEditor(name)}
+        button(b,"К предприятиям"){facilityNetwork()}
     }}
     private fun logisticsEditor(){form("Склады и перевозки"){b->val g=game!!
         if(!g.regionalLogistics){label(b,"Раздельные склады: новые заводы получают детали только после доставки. Готовые автомобили отправляются обратно на центральный склад для продажи. Активация необратима для этой кампании.");button(b,"Включить раздельные склады"){AlertDialog.Builder(this).setTitle("Включить логистику?").setMessage("Старые запасы останутся на центральном складе. Заводам понадобится доставка деталей.").setNegativeButton("Отмена",null).setPositiveButton("Включить"){_,_->safe{g.enableRegionalLogistics();save();refresh();logisticsEditor()}}.show()}}

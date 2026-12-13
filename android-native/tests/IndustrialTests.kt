@@ -37,5 +37,32 @@ fun industrialTests(){
         check(decode().capacity==30&&decode().facilityProjects.single().expansions==0)
         p.setProperty("version","38");p.setProperty("facility.0.expansions","-1");p.setProperty("facility.0.expansionDue","-1");check(runCatching{decode()}.isFailure)
     }
-    println("$passed/10 Industry PASS")
+    test("manual staff changes payroll once and leaves physical capacity intact"){
+        val g=game();g.buildFacility("Plant",FacilityKind.ASSEMBLY);repeat(4){g.advance()}
+        val control=Game.decode(g.edition,g.encode());val cash=g.cash;g.configureStaff("Plant",5)
+        check(g.cash==cash&&g.capacity==30&&g.staffedAssemblyCapacity==15&&g.facilityProjects.single().payroll==125L)
+        check(runCatching{g.configureStaff("Plant",21)}.isFailure)
+        val h=Game.decode(g.edition,g.encode());check(h.facilityProjects==g.facilityProjects)
+        g.advance();h.advance();control.advance();check(g.cash==h.cash&&g.cash-control.cash==375L)
+        g.configureStaff("Plant",null);check(g.staffedAssemblyCapacity==30)
+        g.advance();control.advance();check(g.cash-control.cash==375L)
+    }
+    test("staff limits actual assigned production and manual staffing survives expansion"){
+        val g=ready();g.buildFacility("Plant",FacilityKind.ASSEMBLY);g.configure("Car",9000,0);repeat(4){g.advance()}
+        g.configureStaff("Plant",3);g.assignSite("Car","Plant");g.configure("Car",9000,10);g.advance()
+        check(g.siteOutput("Plant")==3&&g.siteCapacity("Plant")==20&&g.staffedSiteCapacity("Plant")==3)
+        g.configure("Car",9000,0);g.expandFacility("Plant");repeat(2){g.advance()}
+        check(g.siteCapacity("Plant")==30&&g.staffedSiteCapacity("Plant")==3)
+        check(Game.decode(g.edition,g.encode()).facilityProjects==g.facilityProjects)
+    }
+    test("dealer payroll and migration to automatic staffing"){
+        val g=game();g.buildFacility("Salon",FacilityKind.DEALER,Country.US);repeat(2){g.advance()}
+        val control=Game.decode(g.edition,g.encode());g.configureStaff("Salon",0);g.advance();control.advance()
+        check(g.marketCapacity(Country.US)==20&&g.staffedDealerCapacity==10&&g.cash-control.cash==120L)
+        g.configureStaff("Salon",null)
+        val p=java.util.Properties().apply{load(java.io.StringReader(g.encode()));setProperty("version","38");remove("facility.0.staffTarget")}
+        val old=Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString())
+        check(old.staffedDealerCapacity==30&&old.facilityProjects.single().staffTarget==null)
+    }
+    println("$passed/13 Industry PASS")
 }
