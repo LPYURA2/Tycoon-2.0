@@ -58,4 +58,5 @@ fun main() {
     historicalWorldTests()
     modelLifecycleTests()
     operationsTests()
+    strategyCampaignTests()
 }

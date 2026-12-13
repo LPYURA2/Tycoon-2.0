@@ -52,6 +52,31 @@ jobs:
           for apk in android-native/app/build/outputs/apk/*/debug/*.apk; do
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
           done
+      - name: Package complete tracked project and tested APKs
+        run: |
+          mkdir -p dist
+          git archive --format=zip --output=dist/Tycoon-Core-0.50-Full.zip HEAD
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import os
+          root = Path("android-native/app/build")
+          apks = sorted(root.glob("outputs/apk/*/debug/*.apk"))
+          assert len(apks) == 2, apks
+          reports = sorted(root.glob("test-results/testAutomotiveDebugUnitTest/*.xml"))
+          assert reports, "Missing unit test results"
+          with ZipFile("dist/Tycoon-Core-0.50-Full.zip", "a", compression=ZIP_DEFLATED) as z:
+              for p in apks:
+                  z.write(p, "release/apk/" + p.name)
+              for p in reports:
+                  z.write(p, "release/test-results/" + p.name)
+              z.writestr("release/BUILD-INFO.txt", "Commit: " + os.environ["GITHUB_SHA"] + "\nRun: " + os.environ["GITHUB_RUN_ID"] + "\nTracked repository + APK + JUnit XML; external Figma originals only if tracked.\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tycoon-core-0.50-full
+          path: dist/Tycoon-Core-0.50-Full.zip
+          if-no-files-found: error
       - name: Remove signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/tycoon-signing.p12"
