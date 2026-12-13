@@ -695,20 +695,36 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     fun proposeSupply(id:String,part:String,quantity:Int,price:Int,periods:Int) { require(part in commerce.listingPrices() && availablePart(part));commerce.propose(id,SUPPLIER,owner,part,quantity,price,periods,owner) }
     fun proposeSale(id:String,name:String,quantity:Int,price:Int,periods:Int) { require(products.any{it.name==name && it.stage==3});commerce.propose(id,owner,RIVAL,productId(name),quantity,price,periods,owner) }
     fun offerSale(id:String,name:String,quantity:Int,price:Int) { require(products.any{it.name==name && it.stage==3});commerce.offer(id,owner,RIVAL,productId(name),quantity,price) }
+    /** Existing wholesale buyer holds physical inventory. No simulated resale or invented replenishment. */
+    fun wholesaleRoom():Int{
+        require(competitivePricing&&historical)
+        var room=40L-products.sumOf{commerce.stock(RIVAL,productId(it.name)).toLong()}
+        for(c in commerce.allContracts().values)if(c.state=="active"&&c.offer.seller==owner&&c.offer.buyer==RIVAL){
+            val remaining=(c.periods.toLong()-c.delivered-c.sellerMisses-c.buyerMisses).coerceAtLeast(0)
+            room=(room-remaining*c.offer.quantity).coerceAtLeast(0)
+        }
+        return room.coerceIn(0,40).toInt()
+    }
     fun inbox()=commerce.allContracts().filterValues{it.state=="proposed"&&it.proposer!=owner&&(it.offer.seller==owner||it.offer.buyer==owner)}
-    fun answerIncoming(id:String,accept:Boolean){require(id in inbox()){ "Предложение уже обработано" };commerce.respondContract(id,owner,accept)}
+    fun answerIncoming(id:String,accept:Boolean){
+        require(id in inbox()){ "Предложение уже обработано" }
+        val c=inbox().getValue(id)
+        if(accept&&competitivePricing&&historical&&c.offer.seller==owner&&c.offer.buyer==RIVAL)
+            require(c.offer.quantity.toLong()*c.periods<=wholesaleRoom()){ "Потребность покупателя изменилась. Отклоните устаревшее предложение." }
+        commerce.respondContract(id,owner,accept)
+    }
     private fun incoming(demand:Map<String,Int>){
         fun available(product:String,proposer:String)=commerce.allContracts().none{(id,c)->c.offer.product==product&&c.proposer==proposer&&(c.state in listOf("proposed","active")||id.substringAfterLast(':').toIntOrNull()?.let{month-it<6}==true)}
         val needs=linkedMapOf<String,Int>();var capacity=this.capacity
         for(p in products.filter{it.stage==3}){val n=minOf(if(extendedCatalog)supplyPlan(p)else p.plan,capacity);capacity-=n;for((r,m) in roles(p.kind).zip(p.models)){if(r in componentSelection(p.name))continue;val id=partId(r,m);needs[id]=(needs[id]?:0)+n}}
         for((id,n) in needs){val q=(n-commerce.stock(owner,id)).coerceAtLeast(0);val price=commerce.listingPrices().getValue(id)
             if(q>0&&available(id,SUPPLIER)&&commerce.stock(SUPPLIER,id)>=q&&cash>=q.toLong()*price){commerce.propose("in:$id:$month",SUPPLIER,owner,id,q,price,3,SUPPLIER);break}}
-        for(p in products.filter{it.stage==3&&it.stock>0}){val id=productId(p.name);val q=minOf(p.stock,(demand.getValue(p.kind)-commerce.stock(RIVAL,id)).coerceAtLeast(0),20);val price=minOf(p.price,referencePrice)
+        for(p in products.filter{it.stage==3&&it.stock>0}){val id=productId(p.name);val q=minOf(p.stock,(demand.getValue(p.kind)-commerce.stock(RIVAL,id)).coerceAtLeast(0),20,if(competitivePricing&&historical)wholesaleRoom()/2 else Int.MAX_VALUE);val price=minOf(p.price,referencePrice)
             if(q>0&&available(id,RIVAL)&&commerce.balance(RIVAL)>=q.toLong()*price){commerce.propose("in:$id:$month",owner,RIVAL,id,q,price,2,RIVAL);break}}
     }
     private fun decideTrade() {
-        for((id,c) in commerce.allContracts())if(c.state=="proposed" && c.proposer==owner){val o=c.offer;val other=if(o.seller==owner)o.buyer else o.seller;val acceptable=if(other==SUPPLIER)o.price>=commerce.listingPrices().getValue(o.product) && o.quantity<=100 else o.price<=referencePrice && o.quantity<=20 && commerce.balance(other)>=o.quantity.toLong()*o.price;commerce.respondContract(id,other,acceptable)}
-        for((id,o) in commerce.allOffers())if(o.state=="open" && o.seller==owner && o.buyer==RIVAL){if(o.price>referencePrice || o.quantity>20)commerce.respond(id,RIVAL,false) else if(commerce.stock(owner,o.product)>=o.quantity && commerce.balance(RIVAL)>=o.quantity.toLong()*o.price)commerce.respond(id,RIVAL,true)}
+        for((id,c) in commerce.allContracts())if(c.state=="proposed" && c.proposer==owner){val o=c.offer;val other=if(o.seller==owner)o.buyer else o.seller;val acceptable=if(other==SUPPLIER)o.price>=commerce.listingPrices().getValue(o.product) && o.quantity<=100 else o.price<=referencePrice && o.quantity<=20 && commerce.balance(other)>=o.quantity.toLong()*o.price && (!competitivePricing||!historical||o.quantity.toLong()*c.periods<=wholesaleRoom());commerce.respondContract(id,other,acceptable)}
+        for((id,o) in commerce.allOffers())if(o.state=="open" && o.seller==owner && o.buyer==RIVAL){if(o.price>referencePrice || o.quantity>20 || (competitivePricing&&historical&&o.quantity>wholesaleRoom()))commerce.respond(id,RIVAL,false) else if(commerce.stock(owner,o.product)>=o.quantity && commerce.balance(RIVAL)>=o.quantity.toLong()*o.price)commerce.respond(id,RIVAL,true)}
     }
     var researchDue = -1; private set
     var first: String? = null; private set

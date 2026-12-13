@@ -1034,7 +1034,7 @@ class MainActivity : Activity() {
         valueRow(b,"Доступно на центральном складе",p.stock.toString())
         valueRow(b,"Запас во всей сети",g.finishedStock(name).toString())
         valueRow(b,"Розница / опт за прошлый месяц","${g.retailLast(name)} / ${(p.lastSold-g.retailLast(name)).coerceAtLeast(0)}")
-        valueRow(b,"Ориентир цены покупателя",money(g.referencePrice.toLong()))
+        valueRow(b,"Ориентир цены покупателя",money(g.referencePrice.toLong()));if(g.competitivePricing){valueRow(b,"Свободная потребность покупателя",g.wholesaleRoom().toString()+" авто");label(b,"Учитываются уже закупленные автомобили и оставшиеся поставки по действующим договорам. Перепродажа оптового запаса пока не моделируется.")}
         label(b,"Опт возможен без дилерской сети и при отключённой рознице. Сделки исполняются с центрального склада до очередной сборки; готовый запас у дилеров не доступен для оптовой поставки.")
         val product="model:$name"
         for((_,c) in g.contracts().filterValues{it.offer.seller==g.owner&&it.offer.product==product}){
@@ -1050,7 +1050,7 @@ class MainActivity : Activity() {
     private fun tradeForm(supply:Boolean,spot:Boolean,model:String?=null){form(if(spot)"Коммерческое предложение" else "Контракт"){b->val g=game!!;val items=if(supply)g.catalog().map{it.first}else g.projects.filter{it.stage==3&&(model==null||it.name==model)}.map{it.name}
         if(items.isEmpty()){label(b,"Сначала выпустите продукт");return@form}
         val item=choose(b,if(supply)items.map{g.catalogLabel(it)}else items);val qty=input(b,"Количество","10",true);val price=input(b,"Цена единицы (USD)",if(supply)(g.catalog().maxOfOrNull{it.second}?:45).toString() else g.referencePrice.toString(),true);val periods=if(spot)null else input(b,"Месяцев","3",true)
-        if(!supply){label(b,"Покупатель: "+Game.RIVAL+". Оптовый покупатель оценивает цену, объём и собственные средства. Договор не гарантирует поставку без запаса.");if(model!=null)valueRow(b,"Доступно на центральном складе",g.projects.first{it.name==model}.stock.toString())}
+        if(!supply){label(b,"Покупатель: "+Game.RIVAL+". Оптовый покупатель оценивает цену, объём и собственные средства. Договор не гарантирует поставку без запаса.");if(g.competitivePricing&&g.historical)valueRow(b,"Свободная потребность покупателя",g.wholesaleRoom().toString()+" авто");if(model!=null)valueRow(b,"Доступно на центральном складе",g.projects.first{it.name==model}.stock.toString())}
         button(b,"Отправить"){change{val id=java.util.UUID.randomUUID().toString();val name=items[item.selectedItemPosition];val q=qty.text.toString().toInt();val p=price.text.toString().toInt();if(spot)g.offerSale(id,name,q,p)else if(supply)g.proposeSupply(id,name,q,p,periods!!.text.toString().toInt())else g.proposeSale(id,name,q,p,periods!!.text.toString().toInt())};if(model!=null)modelWholesale(model)}
     }}
     private fun news() { if(edition==Edition.automotive){automotiveNews();return};form("Новости"){b->button(b,"История технологий"){technologyHistory()};button(b,"Модели конкурента"){rivalCatalog()};game!!.news.asReversed().take(100).forEach{label(b,it.text)}} }

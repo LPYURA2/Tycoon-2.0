@@ -78,5 +78,32 @@ fun modelRetailMarketTests(){
         g.updateSeries("Car",1000000,10,null)
         check(g.marketComparison(g.home,CustomerGroup.FAMILY).single{it.own}.appeal<=mine.appeal)
     }
-    println("$passed/6 Model markets PASS")
+    test("buyer capacity is shared and commitments prevent excessive contracts"){
+        val g=game();g.enableCompetitivePricing();g.setRetailMarkets("Car",emptySet());g.setStockTarget("Car",20)
+        repeat(3){g.advance()}
+        check(g.wholesaleRoom()==40)
+        g.proposeSale("too-large","Car",20,1000,3)
+        g.proposeSale("reasonable","Car",5,1000,3)
+        g.advance()
+        check(g.contracts().getValue("too-large").state=="rejected")
+        val c=g.contracts().getValue("reasonable")
+        check(c.state=="active")
+        check(g.wholesaleRoom()==25)
+        val restored=Game.decode(g.edition,g.encode())
+        check(restored.wholesaleRoom()==25)
+        g.offerSale("too-much","Car",30,1000)
+        repeat(3){g.advance()}
+        check(g.offers().getValue("too-much").state=="rejected")
+        check(g.contracts().getValue("reasonable").state=="fulfilled")
+        check(g.boughtProduct(Game.RIVAL,"Car")==15&&g.wholesaleRoom()==25)
+        g.offerSale("last-1","Car",10,1000);g.advance()
+        check(g.offers().getValue("last-1").state=="accepted"&&g.wholesaleRoom()==15)
+        g.offerSale("last-2","Car",10,1000);g.advance()
+        check(g.offers().getValue("last-2").state=="accepted"&&g.wholesaleRoom()==5)
+        g.offerSale("overflow","Car",6,1000);g.advance()
+        check(g.offers().getValue("overflow").state=="rejected"&&g.wholesaleRoom()==5)
+        check(g.retailLast("Car")==0&&g.boughtProduct(Game.RIVAL,"Car")==35)
+        println("WHOLESALE_CAPACITY stock=${g.boughtProduct(Game.RIVAL,"Car")} room=${g.wholesaleRoom()}")
+    }
+    println("$passed/7 Model markets PASS")
 }

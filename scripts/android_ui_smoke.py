@@ -299,6 +299,7 @@ try:
     click("К модели")
     click("Оптовые продажи модели")
     text_node("Доступно на центральном складе")
+    text_node("Свободная потребность покупателя")
     screenshot("12b-wholesale-model")
     click("К модели",False)
     click("Маркетинг модели")
