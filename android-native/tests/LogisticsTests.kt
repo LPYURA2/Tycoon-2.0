@@ -10,5 +10,29 @@ fun logisticsTests(){
     test("regional assembly and return delivery"){val g=ready();g.configure("Car",9000,1);g.advance();check(g.siteOutput("US")==0);for(role in g.roles("Автомобиль")){val id="part:$role:0";check(g.buy(id,1,3000)==1);g.dispatch("Мастерская","US",id,1)};g.advance();check(g.siteOutput("US")==0);g.advance();check(g.siteOutput("US")==1&&g.siteInventory("US","model:Car")==1&&g.inventory("model:Car")==0);for(role in g.roles("Автомобиль"))check(g.siteInventory("US","part:$role:0")==0);g.configure("Car",9000,0);g.dispatch("US","Мастерская","model:Car",1);check(g.siteInventory("US","model:Car")==0);g.advance();g.advance();check(g.projects.single().sold==1L||g.inventory("model:Car")==1||g.marketStock("Car",g.home)==1)}
     test("shipment survives restore deterministically"){val g=ready();g.buy(engine,2,2000);g.dispatch("Мастерская","US",engine,2);val h=Game.decode(g.edition,g.encode());check(h.regionalLogistics&&h.inTransit==g.inTransit);repeat(3){g.advance();h.advance();check(g.cash==h.cash&&g.siteInventory("US",engine)==h.siteInventory("US",engine)&&g.inTransit==h.inTransit)}}
     test("legacy v24 keeps pooled mode"){val g=ready();val p=java.util.Properties().apply{load(java.io.StringReader(g.encode()));setProperty("version","24")};val h=Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString());check(!h.regionalLogistics&&h.cash==g.cash&&h.assignedSite("Car")=="US")}
-    println("$passed/5 Logistics PASS")
+    test("optional automatic return conserves vehicles and respects transit"){
+        val g=ready();val id="model:Car"
+        for(role in g.roles("Автомобиль")){val part="part:$role:0";check(g.buy(part,1,3000)==1);g.dispatch("Мастерская","US",part,1)}
+        g.configureSeries("Car",9000,1,null,0);g.advance();g.advance()
+        check(g.siteInventory("US",id)==1&&g.inTransit.isEmpty())
+        g.configureSeries("Car",9000,0,null,0)
+        val before=g.finishedStock("Car");val route=g.route("US","Мастерская")
+        g.setAutomaticFinishedFreight(true);g.advance()
+        check(g.siteInventory("US",id)==0&&g.inventory(id)==0&&g.finishedStock("Car")==before)
+        val cargo=g.inTransit.single();check(cargo.id==id&&cargo.quantity==1&&cargo.due==g.month+route.first)
+        check(g.operationsHistory.last().spent>=route.second.toLong())
+        val h=Game.decode(g.edition,g.encode());check(h.automaticFinishedFreight&&h.inTransit==g.inTransit)
+        g.setAutomaticFinishedFreight(false);h.setAutomaticFinishedFreight(false)
+        repeat(route.first){g.advance();h.advance();check(g.finishedStock("Car")==before&&g.inTransit==h.inTransit&&g.cash==h.cash)}
+        check(g.inTransit.isEmpty()&&g.inventory(id)==1)
+    }
+    test("v35 defaults to manual finished freight and rejects enabling without logistics"){
+        val g=ready();g.setAutomaticFinishedFreight(true)
+        val p=java.util.Properties().apply{load(java.io.StringReader(g.encode()));setProperty("version","35");remove("automaticFinishedFreight")}
+        val h=Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString())
+        check(!h.automaticFinishedFreight&&h.regionalLogistics)
+        val legacy=Game(Edition.automotive,"Player")
+        check(runCatching{legacy.setAutomaticFinishedFreight(true)}.isFailure)
+    }
+    println("$passed/7 Logistics PASS")
 }
