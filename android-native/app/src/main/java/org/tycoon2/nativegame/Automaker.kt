@@ -18,6 +18,13 @@ data class AutomakerReport(val name:String,val country:Country,val strategy:Stri
 /** A small, deterministic commercial policy. Uses actual inventory and prior sales, not player identity. */
 internal data class CommercialDecision(val price:Int,val plan:Int)
 internal object AutomakerCommercialPolicy{
+    /** Allocate shared factory capacity proportionally to requested plans with deterministic rotating ties. */
+    fun allocatePlans(requested:Map<String,Int>,capacity:Int,month:Int):Map<String,Int>{
+        require(capacity>=0&&month>=0&&requested.values.all{it>=0})
+        if(requested.values.sumOf{it.toLong()}<=capacity)return requested.toMap()
+        val bids=requested.map{(name,plan)->MarketBid(name,"factory",plan,plan)}
+        return CompetitiveMarket.allocate(capacity,bids,mapOf("factory" to capacity),month)
+    }
     fun decide(price:Int,unit:Int,stock:Int,sold:Int,target:Int,capacity:Int,retired:Boolean=false):CommercialDecision{
         require(price>0&&unit>0&&stock>=0&&sold>=0&&target>0&&capacity>=0)
         val floor=unit+200

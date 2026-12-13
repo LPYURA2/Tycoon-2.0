@@ -817,6 +817,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
                 p.price=if(stock>target*2)maxOf(unit+200,p.price-p.price/20)else if(p.lastSold>0&&stock<=target)minOf(unit*2,p.price+50)else p.price
             }
         }
+        if(competitivePricing)allocateAiProduction(f.name,f.models)
         if(f.models.any{it.stage!=3}||f.knowledge.values.any{it>month})continue
         // New body lines coexist; replacement needs an actual improvement and demonstrated sales.
         val bodies=f.spec.bodies.filter{it in availableModels("Кузов")}
@@ -861,6 +862,13 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
             val d=AutomakerCommercialPolicy.decide(p.price,cost(p.kind,p.models),stock,p.lastSold,10,40,true)
             p.price=d.price;p.plan=0
         }
+        if(competitivePricing&&historical)allocateAiProduction(RIVAL,rivalProducts)
+    }
+    /** One actual paid factory budget, shared by every released model before sourcing parts. */
+    private fun allocateAiProduction(company:String,models:List<Product>){
+        val released=models.filter{it.stage==3}
+        val allocation=AutomakerCommercialPolicy.allocatePlans(released.associate{it.name to it.plan},commerce.plantInfo(company).remaining,month)
+        for(p in released)p.plan=allocation.getValue(p.name)
     }
     private fun manufacture(p:Product,company:String,id:String,plan:Int=p.plan,extra:Int=0,workshop:Boolean=false):Int{
         val inputs=roles(p.kind).zip(p.models).associate{(r,m)->
@@ -868,7 +876,7 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
             (own?.id?:partId(r,m)) to 1
         }
         val limit=if(company==owner)capacity else automakers.firstOrNull{it.name==company}?.spec?.capacity?:40
-        val target=minOf(plan,limit,(commerce.balance(company)/(productCost(p,company)+extra)).coerceAtMost(limit.toLong()).toInt())
+        val target=minOf(plan,limit,commerce.plantInfo(company).remaining,(commerce.balance(company)/(productCost(p,company)+extra)).coerceAtMost(limit.toLong()).toInt())
         val licensed=if(company==owner && workshop && basicManufacturing)roles(p.kind).zip(p.models).filter{(r,m)->r !in componentSelection(p.name) && isBasicLicensed(r,m)}.associate{(r,m)->partId(r,m) to partCost(r,m)}else emptyMap()
         for(part in inputs.keys.filter{it !in licensed}){val purchased=sourceMarket(company,part,target,commerce.listingPrices().getValue(part));if(company!=owner && purchased>0 && part.startsWith("own:")){val l=lines.getValue(part.removePrefix("own:"));lines[l.name]=l.copy(sold=l.sold+purchased);if(l.sold==0L)history+=News(month,"$company: первая закупка ${l.name}")}}
         val assembly=extra+assemblyCost+(if(company==owner)bodyFor(p.name)?.shape?.extraCost?:0 else 0)+(if(company==owner)runningGear[p.name]?.extraCost?:0 else 0)

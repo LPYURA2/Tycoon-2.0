@@ -50,5 +50,34 @@ fun automakerTests(){
         check(g.automakerReports().any{f->f.models.any{it.sold>0}}&&changes>0)
         println("AUTOMAKER_ADAPTATION priceChanges=$changes playerModels=${g.projects.size}")
     }
-    println("$passed/7 Automaker PASS")
+    test("shared production plan preserves real capacity and excludes discontinued lines"){
+        val requested=linkedMapOf("A" to 24,"B" to 24,"Old" to 0)
+        val a=AutomakerCommercialPolicy.allocatePlans(requested,24,0)
+        check(a==mapOf("A" to 12,"B" to 12,"Old" to 0))
+        val first=AutomakerCommercialPolicy.allocatePlans(requested,1,0)
+        val second=AutomakerCommercialPolicy.allocatePlans(requested,1,1)
+        check(first.values.sum()==1&&second.values.sum()==1&&first!=second)
+        check(AutomakerCommercialPolicy.allocatePlans(requested,0,1).values.all{it==0})
+        check(AutomakerCommercialPolicy.allocatePlans(mapOf("A" to 2,"B" to 3),24,0)==mapOf("A" to 2,"B" to 3))
+    }
+    test("multi-model firms share paid assembly capacity through 120 months"){
+        val g=game();g.enableIndependentSuppliers();g.enableAutonomousIndustry();g.enableInternationalMarkets();g.enableCompetitivePricing()
+        var multi=0;var maxPlanned=0
+        repeat(120){
+            g.advance()
+            for(f in g.automakerReports()){
+                val live=f.models.filter{it.stage==3}
+                val plan=live.sumOf{it.plan};check(plan<=f.capacity)
+                check(f.cash>=0)
+                if(live.count{it.plan>0}>=2)multi++
+                maxPlanned=maxOf(maxPlanned,plan)
+            }
+            check(g.rivalProjects.filter{it.stage==3}.sumOf{it.plan}<=40)
+            check(g.marketCountries().all{g.worldRetail(it)<=g.marketDemand(it)})
+            if(g.month%12==0)check(Game.decode(g.edition,g.encode()).automakerReports()==g.automakerReports())
+        }
+        check(multi>0&&maxPlanned>0)
+        println("AUTOMAKER_SHARED_CAPACITY months=120 multiModelMonths=$multi maxPlanned=$maxPlanned")
+    }
+    println("$passed/9 Automaker PASS")
 }
