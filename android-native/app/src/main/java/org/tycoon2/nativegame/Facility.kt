@@ -5,7 +5,14 @@ enum class FacilityKind(val title:String,val units:Int,val investment:Long,val m
     ASSEMBLY("Сборочный завод",20,50000,4,1200), DEALER("Автосалон",20,20000,2,300)
 }
 data class Facility(val name:String,val kind:FacilityKind,val due:Int,val country:Country=Country.LOCAL,
-                    val expansions:Int=0,val expansionDue:Int?=null,val staffTarget:Int?=null) {
+                    val expansions:Int=0,val expansionDue:Int?=null,val staffTarget:Int?=null,
+                    val trained:Boolean=false,val trainingDue:Int?=null,
+                    val modernized:Boolean=false,val modernizationDue:Int?=null) {
+    val trainingCost:Long get()=4000L
+    val trainingMonths:Int get()=2
+    val modernizationCost:Long get()=12000L
+    val modernizationMonths:Int get()=3
+    val assemblySaving:Int get()=if(modernized)100 else 0
     val expansionCost:Long get()=if(kind==FacilityKind.ASSEMBLY)20000L else 8000L
     val expansionMonths:Int get()=if(kind==FacilityKind.ASSEMBLY)2 else 1
     val expansionOverhead:Int get()=if(kind==FacilityKind.ASSEMBLY)500 else 120
@@ -14,7 +21,7 @@ data class Facility(val name:String,val kind:FacilityKind,val due:Int,val countr
     // Abstract staffing units; baseline payroll is part of the existing overhead, not a second charge.
     val wage:Int get()=if(kind==FacilityKind.ASSEMBLY)25 else 6
     val staff:Int get()=staffTarget?:units
-    val staffedUnits:Int get()=minOf(units,staff)
+    val staffedUnits:Int get()=minOf(units.toLong(),staff.toLong()*(if(trained)125 else 100)/100).toInt()
     val payroll:Long get()=staff.toLong()*wage
     val runningCost:Int get()=Math.toIntExact(overhead.toLong()-units.toLong()*wage+payroll)
     internal val reservedOverhead:Long get()=kind.overhead.toLong()+(expansions.toLong()+if(expansionDue==null)0 else 1)*expansionOverhead

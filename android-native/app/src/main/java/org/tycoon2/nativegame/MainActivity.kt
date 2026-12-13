@@ -337,6 +337,14 @@ class MainActivity : Activity() {
                 label(content,"Содержание: "+money(f.runningCost.toLong())+"/мес. · зарплаты включены: "+money(f.payroll))
                 label(content,"Персонал: ${f.staff} / ${f.units} · мощность с учётом штата: ${f.staffedUnits} / мес.")
                 button(content,"Управление персоналом · "+(if(f.staffTarget==null)"авто" else "вручную")){staffEditor(f.name)}
+                if(f.trained)label(content,"Квалификация: +25% производительность штата, в пределах оборудования")
+                else if(f.trainingDue!=null)label(content,"Обучение: осталось ${f.trainingDue-g.month} мес.")
+                else button(content,"Обучить персонал · "+money(f.trainingCost)){AlertDialog.Builder(this).setTitle("Обучение персонала").setMessage("Инвестиция "+money(f.trainingCost)+" · "+f.trainingMonths+" мес. После завершения +25% производительность штатной единицы, без превышения мощности оборудования.").setNegativeButton("Отмена",null).setPositiveButton("Инвестировать"){_,_->safe{g.trainFacility(f.name);save();refresh();facilityNetwork()}}.show()}
+                if(f.kind==FacilityKind.ASSEMBLY){
+                    if(f.modernized)label(content,"Модернизация: экономия "+money(f.assemblySaving.toLong())+"/машину")
+                    else if(f.modernizationDue!=null)label(content,"Модернизация: осталось ${f.modernizationDue-g.month} мес.")
+                    else button(content,"Модернизировать · "+money(f.modernizationCost)){AlertDialog.Builder(this).setTitle("Модернизация линии").setMessage("Инвестиция "+money(f.modernizationCost)+" · "+f.modernizationMonths+" мес. После ввода экономия $100 на сборке каждой машины. Текущий выпуск продолжается.").setNegativeButton("Отмена",null).setPositiveButton("Инвестировать"){_,_->safe{g.modernizeFacility(f.name);save();refresh();facilityNetwork()}}.show()}
+                }
                 if(f.expansionDue==null)button(content,"Расширить · +10 / мес. · "+money(f.expansionCost)){
                     AlertDialog.Builder(this).setTitle("Расширить "+f.name+"?").setMessage("Инвестиция "+money(f.expansionCost)+" · "+f.expansionMonths+" мес.\nДополнительное содержание: "+money(f.expansionOverhead.toLong())+"/мес. после ввода. Текущие мощности продолжат работу.").setNegativeButton("Отмена",null).setPositiveButton("Инвестировать"){_,_->safe{g.expandFacility(f.name);save();refresh();facilityNetwork()}}.show()
                 }
@@ -347,7 +355,7 @@ class MainActivity : Activity() {
     private fun staffEditor(name:String){form("Персонал"){b->val g=game!!;val f=g.facilityProjects.first{it.name==name}
         heading(b,f.name);valueRow(b,"Мощность оборудования",f.units.toString()+"/мес.")
         valueRow(b,"Штат",f.staff.toString()+" / "+f.units);valueRow(b,"Месячный фонд зарплат",money(f.payroll));valueRow(b,"Общее содержание",money(f.runningCost.toLong()))
-        label(b,"Условные единицы персонала. Одна единица обеспечивает до одной машины в месяц. Фонд зарплат входит в содержание, не списывается повторно. Настройка действует со следующего расчётного месяца.")
+        label(b,"Условные единицы персонала. Базовая производительность — одна машина в месяц на единицу; обучение повышает её на 25%. Фонд зарплат входит в содержание, не списывается повторно. Настройка действует со следующего расчётного месяца.")
         val n=input(b,"Численность штата",f.staff.toString(),true)
         val preview=designText("");b.addView(preview)
         fun update(){preview.text=runCatching{val count=n.text.toString().toInt();require(count in 0..f.units);val next=f.copy(staffTarget=count);"Мощность ${next.staffedUnits} / мес. · зарплаты "+money(next.payroll)+" · содержание "+money(next.runningCost.toLong())}.getOrElse{"Допустимый штат: 0–${f.units}"}}

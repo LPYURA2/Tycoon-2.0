@@ -64,5 +64,36 @@ fun industrialTests(){
         val old=Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString())
         check(old.staffedDealerCapacity==30&&old.facilityProjects.single().staffTarget==null)
     }
-    println("$passed/13 Industry PASS")
+    test("training is paid once, delayed and capped by equipment"){
+        val g=game();g.buildFacility("Plant",FacilityKind.ASSEMBLY);repeat(4){g.advance()}
+        g.configureStaff("Plant",16);val cash=g.cash;g.trainFacility("Plant")
+        check(g.cash==cash-4000L&&g.staffedSiteCapacity("Plant")==16)
+        check(runCatching{g.trainFacility("Plant")}.isFailure)
+        val h=Game.decode(g.edition,g.encode());g.advance();h.advance()
+        check(g.staffedSiteCapacity("Plant")==16&&g.cash==h.cash)
+        g.advance();h.advance();check(g.staffedSiteCapacity("Plant")==20&&g.cash==h.cash&&g.facilityProjects==h.facilityProjects)
+        g.configureStaff("Plant",null);check(g.staffedSiteCapacity("Plant")==20)
+        check(runCatching{g.trainFacility("Plant")}.isFailure)
+    }
+    test("modernization reduces actual assembly costs only after completion"){
+        val g=ready();g.configure("Car",9000,0);g.buildFacility("Plant",FacilityKind.ASSEMBLY);repeat(4){g.advance()}
+        g.assignSite("Car","Plant");val control=Game.decode(g.edition,g.encode());val cash=g.cash;g.modernizeFacility("Plant")
+        check(g.cash==cash-12000L&&g.facilityProjects.single().assemblySaving==0)
+        repeat(2){g.advance();control.advance();check(g.facilityProjects.single().assemblySaving==0)}
+        g.advance();control.advance();check(g.facilityProjects.single().assemblySaving==100)
+        check(control.cash-g.cash==12000L)
+        val h=Game.decode(g.edition,g.encode());check(h.facilityProjects==g.facilityProjects)
+        for(x in listOf(g,control,h))x.configureSeries("Car",9000,5,null,0)
+        g.advance();control.advance();h.advance()
+        check(g.siteOutput("Plant")==5&&control.siteOutput("Plant")==5&&g.cash==h.cash)
+        check(control.cash-g.cash==11500L)
+    }
+    test("v39 migration and invalid dealer modernization"){
+        val g=game();g.buildFacility("Salon",FacilityKind.DEALER);repeat(2){g.advance()}
+        check(runCatching{g.modernizeFacility("Salon")}.isFailure)
+        val p=java.util.Properties().apply{load(java.io.StringReader(g.encode()));setProperty("version","39");for(k in listOf("trained","trainingDue","modernized","modernizationDue"))remove("facility.0."+k)}
+        val old=Game.decode(g.edition,java.io.StringWriter().also{p.store(it,null)}.toString())
+        check(!old.facilityProjects.single().trained&&!old.facilityProjects.single().modernized)
+    }
+    println("$passed/16 Industry PASS")
 }

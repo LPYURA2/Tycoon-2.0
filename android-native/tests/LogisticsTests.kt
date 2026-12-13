@@ -57,5 +57,15 @@ fun logisticsTests(){
         check(!old.directDealerSupply&&old.regionalLogistics)
         check(runCatching{Game(Edition.automotive,"Player").setDirectDealerSupply(true)}.isFailure)
     }
-    println("$passed/9 Logistics PASS")
+    test("modernized regional assembly charges less without changing parts or stock"){
+        val g=ready();val id="model:Car";val control=Game.decode(g.edition,g.encode());g.modernizeFacility("US")
+        repeat(3){g.advance();control.advance()}
+        for(x in listOf(g,control)){
+            for(role in x.roles("Автомобиль")){val part="part:$role:0";check(x.buy(part,1,3000)==1);x.dispatch("Мастерская","US",part,1)}
+            x.configureSeries("Car",9000,1,null,0);repeat(2){x.advance()}
+        }
+        check(g.siteInventory("US",id)==1&&control.siteInventory("US",id)==1)
+        check(control.cash-g.cash==11900L&&g.inTransit.isEmpty())
+    }
+    println("$passed/10 Logistics PASS")
 }
