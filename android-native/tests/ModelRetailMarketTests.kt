@@ -79,18 +79,17 @@ fun modelRetailMarketTests(){
         check(g.marketComparison(g.home,CustomerGroup.FAMILY).single{it.own}.appeal<=mine.appeal)
     }
     test("buyer capacity is shared and commitments prevent excessive contracts"){
-        val g=game();g.enableCompetitivePricing();g.setRetailMarkets("Car",emptySet());g.setStockTarget("Car",20)
+        // Legacy local market retains the capacity constraint without resale.
+        val g=game(false);g.enableCompetitivePricing();g.setRetailMarkets("Car",emptySet());g.setStockTarget("Car",20)
         repeat(3){g.advance()}
         check(g.wholesaleRoom()==40)
         g.proposeSale("too-large","Car",20,1000,3)
         g.proposeSale("reasonable","Car",5,1000,3)
         g.advance()
         check(g.contracts().getValue("too-large").state=="rejected")
-        val c=g.contracts().getValue("reasonable")
-        check(c.state=="active")
+        check(g.contracts().getValue("reasonable").state=="active")
         check(g.wholesaleRoom()==25)
-        val restored=Game.decode(g.edition,g.encode())
-        check(restored.wholesaleRoom()==25)
+        check(Game.decode(g.edition,g.encode()).wholesaleRoom()==25)
         g.offerSale("too-much","Car",30,1000)
         repeat(3){g.advance()}
         check(g.offers().getValue("too-much").state=="rejected")
@@ -102,8 +101,30 @@ fun modelRetailMarketTests(){
         check(g.offers().getValue("last-2").state=="accepted"&&g.wholesaleRoom()==5)
         g.offerSale("overflow","Car",6,1000);g.advance()
         check(g.offers().getValue("overflow").state=="rejected"&&g.wholesaleRoom()==5)
-        check(g.retailLast("Car")==0&&g.boughtProduct(Game.RIVAL,"Car")==35)
-        println("WHOLESALE_CAPACITY stock=${g.boughtProduct(Game.RIVAL,"Car")} room=${g.wholesaleRoom()}")
     }
-    println("$passed/7 Model markets PASS")
+    test("resale shares retail demand and renews wholesale need without double counting"){
+        val g=game();g.enableCompetitivePricing();g.setRetailMarkets("Car",emptySet());g.setStockTarget("Car",20)
+        repeat(3){g.advance()}
+        val initial=g.projects.single().sold;val initialBuyer=g.boughtProduct(Game.RIVAL,"Car")
+        val price=g.referencePrice;var delivered=0L;var resold=0L
+        repeat(12){i->
+            if(g.projects.single().stock>=5&&g.wholesaleRoom()>=5)g.offerSale("cycle-$i","Car",5,price)
+            val prev=g.projects.single().sold
+            val copy=Game.decode(g.edition,g.encode())
+            g.advance();copy.advance()
+            val n=g.projects.single().sold-prev;delivered+=n;resold+=g.wholesaleResoldLast("Car")
+            check(g.retailLast("Car")==0&&g.marketSales(g.home)==0)
+            check(g.boughtProduct(Game.RIVAL,"Car").toLong()==initialBuyer+delivered-resold)
+            check(g.marketParticipants(g.home).getOrDefault(Game.RIVAL,0)>=g.wholesaleResoldLast("Car"))
+            check(g.worldRetail(g.home)<=g.marketDemand(g.home)&&g.retailTotal==g.marketCountries().sumOf{g.worldRetail(it)})
+            check(g.operationsHistory.last().received>=n*price)
+            check(copy.projects==g.projects&&copy.cash==g.cash&&copy.wholesaleResoldLast("Car")==g.wholesaleResoldLast("Car"))
+            check(copy.boughtProduct(Game.RIVAL,"Car")==g.boughtProduct(Game.RIVAL,"Car"))
+            val h=Game.decode(g.edition,g.encode())
+            check(h.wholesaleResoldLast("Car")==g.wholesaleResoldLast("Car")&&h.retailTotal==g.retailTotal&&h.marketShare(g.home)==g.marketShare(g.home))
+        }
+        check(delivered>40&&resold>0&&g.projects.single().sold==initial+delivered)
+        println("WHOLESALE_RESALE delivered=$delivered resold=$resold room=${g.wholesaleRoom()}")
+    }
+    println("$passed/8 Model markets PASS")
 }

@@ -154,6 +154,13 @@ class Commerce {
         val n=minOf(dealerStock(company,product),demand);val cash=Math.addExact(balance(company),n.toLong()*price)
         dealerStocks[company to product]=dealerStock(company,product)-n;setBalance(company,cash);return n
     }
+    /** Retail of purchased goods: the reseller owns the stock, not the manufacturing registration. */
+    internal fun retailPurchased(company:String,product:String,demand:Int,price:Int):Int{
+        require(product in makers&&makers[product]!=company&&company in wallets&&demand>=0&&price>0)
+        val n=minOf(stock(company,product),demand)
+        val cash=Math.addExact(balance(company),n.toLong()*price)
+        stocks[company to product]=stock(company,product)-n;setBalance(company,cash);return n
+    }
     fun retail(company:String,product:String,demand:Int,price:Int):Int {
         require(makers[product]==company && demand>=0 && price>0);val n=minOf(stock(company,product),demand);val cash=Math.addExact(balance(company),n.toLong()*price);stocks[company to product]=stock(company,product)-n;setBalance(company,cash);return n
     }

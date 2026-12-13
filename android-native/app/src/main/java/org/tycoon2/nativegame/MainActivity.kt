@@ -1014,7 +1014,7 @@ class MainActivity : Activity() {
         if(!g.retailReportAvailable)label(b,"Нет данных последнего рыночного расчёта") else {
             label(b,"Фактическая розница всех активных рынков: ${g.retailTotal}")
             for(p in g.projects.filter{it.stage==3})label(b,"${g.owner} · ${p.name} · текущая цена ${money(p.price.toLong())} · розница ${g.retailLast(p.name)}")
-            for(p in g.rivalProjects.filter{it.stage==3})label(b,"${Game.RIVAL} · ${p.name} · текущая цена ${money(p.price.toLong())} · розница ${g.retailLast(p.name,true)}")
+            for(p in g.rivalProjects.filter{it.stage==3})label(b,"${Game.RIVAL} · ${p.name} · текущая цена ${money(p.price.toLong())} · розница ${g.retailLast(p.name,true)}");if(g.wholesaleResaleEnabled)for(p in g.projects.filter{it.stage==3&&g.wholesaleResoldLast(it.name)>0})label(b,"${Game.RIVAL} · ${p.name} · перепродажа ${g.wholesaleResoldLast(p.name)}")
             for(f in g.automakerReports())for(p in f.models.filter{it.stage==3})label(b,"${f.name} · ${p.name} · ${money(p.price.toLong())} · розница ${g.automakerRetail(f.name,p.name)}")
         };label(b,"Оптовые поставки не входят в розничный отчёт.")
     }}
@@ -1034,7 +1034,7 @@ class MainActivity : Activity() {
         valueRow(b,"Доступно на центральном складе",p.stock.toString())
         valueRow(b,"Запас во всей сети",g.finishedStock(name).toString())
         valueRow(b,"Розница / опт за прошлый месяц","${g.retailLast(name)} / ${(p.lastSold-g.retailLast(name)).coerceAtLeast(0)}")
-        valueRow(b,"Ориентир цены покупателя",money(g.referencePrice.toLong()));if(g.competitivePricing){valueRow(b,"Свободная потребность покупателя",g.wholesaleRoom().toString()+" авто");label(b,"Учитываются уже закупленные автомобили и оставшиеся поставки по действующим договорам. Перепродажа оптового запаса пока не моделируется.")}
+        valueRow(b,"Ориентир цены покупателя",money(g.referencePrice.toLong()));if(g.competitivePricing){valueRow(b,"Свободная потребность покупателя",g.wholesaleRoom().toString()+" авто");label(b,"Учитываются уже закупленные автомобили и оставшиеся поставки по действующим договорам.");if(g.wholesaleResaleEnabled){valueRow(b,"Запас у покупателя",g.boughtProduct(Game.RIVAL,name).toString());valueRow(b,"Перепродано за прошлый месяц",g.wholesaleResoldLast(name).toString());valueRow(b,"Розничная цена покупателя",money(g.wholesaleResalePrice(name).toLong()));label(b,"Перепродажа на домашнем рынке использует общий спрос и дилерскую мощность покупателя. Доход от неё получает покупатель.")}else label(b,"Перепродажа доступна в режиме международной ценовой конкуренции.")}
         label(b,"Опт возможен без дилерской сети и при отключённой рознице. Сделки исполняются с центрального склада до очередной сборки; готовый запас у дилеров не доступен для оптовой поставки.")
         val product="model:$name"
         for((_,c) in g.contracts().filterValues{it.offer.seller==g.owner&&it.offer.product==product}){
