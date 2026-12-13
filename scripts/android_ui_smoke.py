@@ -67,6 +67,14 @@ def find(predicate, description, scroll=True):
     tree,node=inspect()
     if node is not None:
         return node
+    # A new full-screen dialog can arrive after the previous hierarchy snapshot.
+    # Require the same visible element, but allow a bounded transition window.
+    deadline=time.monotonic()+(5 if scroll else 12)
+    while time.monotonic()<deadline:
+        time.sleep(.4)
+        tree,node=inspect()
+        if node is not None:
+            return node
     if scroll:
         names=["Выбор и настройка комплектующих","Содержимое раздела",
                "Автомобиль и характеристики","Навигация разделов"]
