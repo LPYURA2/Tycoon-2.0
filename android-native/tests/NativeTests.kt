@@ -57,4 +57,5 @@ fun main() {
     internationalMarketTests()
     historicalWorldTests()
     modelLifecycleTests()
+    operationsTests()
 }

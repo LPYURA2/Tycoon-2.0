@@ -6,6 +6,16 @@ class Commerce {
     data class Contract(val offer:Offer,val proposer:String,val periods:Int,val state:String="proposed",val due:Int=0,val delivered:Int=0,val sellerMisses:Int=0,val buyerMisses:Int=0)
     data class Plant(val capacity:Int,val overhead:Int,val remaining:Int=0)
     private val wallets=linkedMapOf<String,Long>()
+    private var observedCompany:String?=null
+    private var observedIn=0L
+    private var observedOut=0L
+    internal fun beginCashObservation(company:String){require(company in wallets && observedCompany==null);observedCompany=company;observedIn=0;observedOut=0}
+    internal fun endCashObservation():Pair<Long,Long>{require(observedCompany!=null);observedCompany=null;return observedIn to observedOut}
+    private fun setBalance(company:String,next:Long){
+        if(company==observedCompany){val change=next-balance(company);if(change>=0)observedIn=Math.addExact(observedIn,change)else observedOut=Math.addExact(observedOut,-change)}
+        wallets[company]=next
+    }
+
     private val stocks=linkedMapOf<Pair<String,String>,Int>()
     private val dealerStocks=linkedMapOf<Pair<String,String>,Int>()
     fun dealerStock(company:String,product:String)=dealerStocks[company to product]?:0
@@ -20,7 +30,7 @@ class Commerce {
     fun retailExport(company:String,product:String,country:Country,demand:Int,price:Int):Int {
         require(country!=Country.LOCAL && makers[product]==company && demand>=0 && price>0)
         val n=minOf(exportStock(company,product,country),demand);val cash=Math.addExact(balance(company),n.toLong()*price)
-        exportStocks[Triple(company,product,country)]=exportStock(company,product,country)-n;wallets[company]=cash;return n
+        exportStocks[Triple(company,product,country)]=exportStock(company,product,country)-n;setBalance(company,cash);return n
     }
     private val makers=linkedMapOf<String,String>()
     private val plants=linkedMapOf<String,Plant>()
@@ -28,7 +38,7 @@ class Commerce {
     private val contracts=linkedMapOf<String,Contract>()
     private val listings=linkedMapOf<String,Int>()
     var month=0; private set
-    fun pay(from:String,to:String,amount:Long){require(from!=to && amount>0 && balance(from)>=amount);val next=Math.addExact(balance(to),amount);wallets[from]=balance(from)-amount;wallets[to]=next}
+    fun pay(from:String,to:String,amount:Long){require(from!=to && amount>0 && balance(from)>=amount);val next=Math.addExact(balance(to),amount);setBalance(from,balance(from)-amount);setBalance(to,next)}
     internal fun hasCompany(company:String)=company in wallets
     internal fun makerOf(product:String)=makers[product]
     /** Purchase an explicitly interchangeable supplier SKU into the standard parts ledger. */
@@ -39,7 +49,7 @@ class Commerce {
         val n=minOf((target-stock(buyer,standard)).coerceAtLeast(0),stock(seller,sku),(balance(buyer)/price).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
         if(n==0)return 0
         val proceeds=n.toLong()*price;val nextCash=Math.addExact(balance(seller),proceeds);val nextStock=Math.addExact(stock(buyer,standard),n)
-        stocks[seller to sku]=stock(seller,sku)-n;stocks[buyer to standard]=nextStock;wallets[buyer]=balance(buyer)-proceeds;wallets[seller]=nextCash;return n
+        stocks[seller to sku]=stock(seller,sku)-n;stocks[buyer to standard]=nextStock;setBalance(buyer,balance(buyer)-proceeds);setBalance(seller,nextCash);return n
     }
     fun balance(company:String)=wallets.getValue(company)
     fun stock(company:String,product:String)=stocks[company to product] ?: 0
@@ -56,7 +66,7 @@ class Commerce {
         require(s>=o.quantity && balance(o.buyer)>=total)
         val nextCash=Math.addExact(balance(o.seller),total);val nextStock=Math.addExact(stock(o.buyer,o.product),o.quantity)
         stocks[o.seller to o.product]=s-o.quantity;stocks[o.buyer to o.product]=nextStock
-        wallets[o.buyer]=balance(o.buyer)-total;wallets[o.seller]=nextCash
+        setBalance(o.buyer,balance(o.buyer)-total);setBalance(o.seller,nextCash)
     }
     fun offer(id:String,seller:String,buyer:String,product:String,quantity:Int,price:Int) { require(id.isNotBlank() && id !in offers);val o=Offer(seller,buyer,product,quantity,price);validate(o);offers[id]=o }
     fun respond(id:String,buyer:String,accept:Boolean) { val o=offerState(id);require(o.state=="open" && o.buyer==buyer);if(accept)transfer(o);offers[id]=o.copy(state=if(accept)"accepted" else "rejected") }
@@ -74,7 +84,7 @@ class Commerce {
             val next=when { stock(o.seller,o.product)<o.quantity -> c.copy(sellerMisses=c.sellerMisses+1);balance(o.buyer)<o.quantity.toLong()*o.price -> c.copy(buyerMisses=c.buyerMisses+1);else -> { transfer(o);c.copy(delivered=c.delivered+1) } }
             contracts[id]=next.copy(due=month+1,state=if(next.delivered+next.sellerMisses+next.buyerMisses==next.periods) { if(next.delivered==next.periods)"fulfilled" else "ended_with_misses" } else "active")
         }
-        for((id,p) in plants.toSortedMap()) { val paid=balance(id)>=p.overhead;if(paid)wallets[id]=balance(id)-p.overhead;plants[id]=p.copy(remaining=if(paid)p.capacity else 0) }
+        for((id,p) in plants.toSortedMap()) { val paid=balance(id)>=p.overhead;if(paid)setBalance(id,balance(id)-p.overhead);plants[id]=p.copy(remaining=if(paid)p.capacity else 0) }
     }
     /** Exact-model replenishment. No purchase without a voluntary listing. */
     fun source(buyer:String,product:String,target:Int,maxPrice:Int):Int {
@@ -91,7 +101,7 @@ class Commerce {
         for((p,q) in inputs)n=minOf(n,stock(company,p)/q)
         val nextStock=Math.addExact(stock(company,product),n)
         for((p,q) in inputs)stocks[company to p]=stock(company,p)-n*q
-        wallets[company]=balance(company)-n.toLong()*cost;stocks[company to product]=nextStock;plants[company]=plant.copy(remaining=plant.remaining-n);return n
+        setBalance(company,balance(company)-n.toLong()*cost);stocks[company to product]=nextStock;plants[company]=plant.copy(remaining=plant.remaining-n);return n
     }
     /** Integrated workshop: use paid stock first, make missing licensed parts within this batch.
      * Manufacturing costs are paid only for missing parts; nothing is added to a supplier's wallet.
@@ -135,12 +145,12 @@ class Commerce {
     fun retailDealer(company:String,product:String,demand:Int,price:Int):Int {
         require(makers[product]==company && demand>=0 && price>0)
         val n=minOf(dealerStock(company,product),demand);val cash=Math.addExact(balance(company),n.toLong()*price)
-        dealerStocks[company to product]=dealerStock(company,product)-n;wallets[company]=cash;return n
+        dealerStocks[company to product]=dealerStock(company,product)-n;setBalance(company,cash);return n
     }
     fun retail(company:String,product:String,demand:Int,price:Int):Int {
-        require(makers[product]==company && demand>=0 && price>0);val n=minOf(stock(company,product),demand);val cash=Math.addExact(balance(company),n.toLong()*price);stocks[company to product]=stock(company,product)-n;wallets[company]=cash;return n
+        require(makers[product]==company && demand>=0 && price>0);val n=minOf(stock(company,product),demand);val cash=Math.addExact(balance(company),n.toLong()*price);stocks[company to product]=stock(company,product)-n;setBalance(company,cash);return n
     }
-    fun debit(company:String,amount:Long) { require(amount>=0 && balance(company)>=amount); wallets[company]=balance(company)-amount }
+    fun debit(company:String,amount:Long) { require(amount>=0 && balance(company)>=amount); setBalance(company,balance(company)-amount) }
     fun restoreOpening(company:String,product:String,quantity:Int) { require(month==0 && company in wallets && product in makers && quantity>=0); stocks[company to product]=quantity }
     fun restoreMonth(value:Int) { require(month==0 && value>=0);month=value }
     fun listingPrices()=listings.toMap()
