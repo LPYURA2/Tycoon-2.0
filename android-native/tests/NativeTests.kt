@@ -65,4 +65,5 @@ fun main() {
     techniqueTreeTests()
     designerGuideTests()
     designerProgressTests()
+    vehicleDraftSaveTests()
 }
