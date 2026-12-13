@@ -196,6 +196,10 @@ if __name__ == "__main__":
         click("Лёгкие сплавы")
         find(lambda n:n.get("content-desc","").startswith("Схема кузова "),"actual configured car drawing")
         screenshot("03c-body-material")
+        for view,label in [("Спереди","front"),("Сзади","rear"),("Салон","interior"),("Профиль","side")]:
+            click(view)
+            find(lambda n:n.get("content-desc","").startswith("Схема кузова ") and n.get("content-desc","").endswith(" · "+view),"configured vehicle "+label)
+            screenshot("03c-vehicle-"+label)
         tap(find(lambda n:n.get("content-desc")=="Раздел: Обзор","overview category",False))
         screenshot("03-designer")
         click("Сохранить черновик")

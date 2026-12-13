@@ -1209,9 +1209,10 @@ class SalesGraph(context:android.content.Context,attrs:android.util.AttributeSet
 class BodyPreview(context:android.content.Context):View(context){
     private var shape:BodyShape?=null
     private var gear=RunningGear()
-    var angle=0;set(value){field=value;invalidate()}
+    var angle=0;set(value){require(value in 0..3);field=value;describe();invalidate()}
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-    fun update(s:BodyShape?,g:RunningGear=RunningGear()){shape=s?.let{if(g.finish.isStandard)it else g.finish.apply(it)};gear=g;contentDescription=shape?.let{"Схема кузова ${it.length} на ${it.width} мм, ${it.doors} двери, цвет ${it.paint+1}"}?:"Несогласованные размеры";invalidate()}
+    private fun describe(){contentDescription=shape?.let{"Схема кузова ${it.length} на ${it.width} мм, ${it.doors} двери, цвет ${it.paint+1} · "+listOf("Профиль","Спереди","Сзади","Салон")[angle]}?:"Несогласованные размеры"}
+    fun update(s:BodyShape?,g:RunningGear=RunningGear()){shape=s?.let{if(g.finish.isStandard)it else g.finish.apply(it)};gear=g;describe();invalidate()}
     private fun tint(rgb:Int,mix:Int,amount:Float):Int{
         fun component(a:Int,b:Int)= (a+(b-a)*amount).toInt().coerceIn(0,255)
         return Color.rgb(component(Color.red(rgb),Color.red(mix)),component(Color.green(rgb),Color.green(mix)),component(Color.blue(rgb),Color.blue(mix)))
@@ -1303,15 +1304,105 @@ class BodyPreview(context:android.content.Context):View(context){
         c.restore();c.restore();paint.shader=null;paint.style=Paint.Style.FILL
     }
     private fun drawAlternate(c:Canvas,s:BodyShape){
-        val v=VehicleVisual(s,gear);val scale=minOf(width/540f,height/320f);if(scale<=0)return;c.save();c.translate((width-540*scale)/2,(height-320*scale)/2);c.scale(scale,scale)
-        fun rect(x:Float,y:Float,w:Float,h:Float,rgb:Int){paint.color=rgb or (0xff shl 24);c.drawRoundRect(x,y,x+w,y+h,6f,6f,paint)}
-        fun line(x:Float,y:Float,z:Float,w:Float,rgb:Int,thick:Float=3f){paint.color=rgb or (0xff shl 24);paint.strokeWidth=thick;c.drawLine(x,y,z,w,paint)}
-        val color=listOf(0x368777,0x426D9C,0xB34B48,0xB3C1C4,0xE2E5E3,0x384950)[s.paint];val bw=s.width*.19f;val x=(540-bw)/2;val roofY=220-s.height*.09f;val floor=265-v.clearance*.12f
-        if(angle==3){rect(100f,35f,340f,250f,0x344750);val trim=listOf(0x667B84,0x9E8A72,0xB8A58A)[s.cabin];rect(118f,50f,304f,55f,trim);rect(215f,57f,110f,24f,0x253741);paint.color=Color.rgb(37,55,65);c.drawCircle(175f,100f,25f,paint);for(i in 0..1){rect(128f+i*165,125f,116f,72f,trim);rect(140f+i*165,111f,90f,30f,trim)};rect(128f,215f,281f,48f,trim);if(s.cabin>0)rect(253f,119f,34f,83f,0x9BAEB3);if(s.cabin==2)rect(245f,59f,50f,17f,0x78B7C7)}else{
-            rect(x-12,185f,30f,floor-175f,0x263841);rect(x+bw-18,185f,30f,floor-175f,0x263841);rect(x+35,roofY,bw-70,130f,color);rect(x+45,roofY+12,bw-90,66f,0xA7BEC7);rect(x,155f,bw,floor-155f,color);rect(x+10,floor-23-s.bumper*4,bw-20,20f+s.bumper*4,0x344750)
-            if(angle==1){rect(226f,187f,88f,35f,0x263841);when(s.grille){0->for(i in 1..4)line(231f,187f+i*7,309f,187f+i*7,0xA9BBC0);1->for(i in 1..7)line(226f+i*11,192f,226f+i*11,217f,0xA9BBC0);else->for(i in 1..7){line(226f+i*11,192f,226f+i*11,217f,0xA9BBC0,1f);line(231f,190f+i*4,309f,190f+i*4,0xA9BBC0,1f)}}}else{rect(238f,202f,64f,19f,0xD4DBDE);if(s.spoiler>0)rect(x+5,137f-s.spoiler*8,bw-10,9f,0x344750)}
-            val lampColor=if(angle==1)0xF3EFBC else 0xA43731;for(lx in listOf(x+18,x+bw-67)){if(s.lights==1){paint.color=lampColor or (0xff shl 24);c.drawCircle(lx+23,181f,15f,paint)}else rect(lx,if(s.lights==2)176f else 167f,49f,if(s.lights==2)12f else 27f,lampColor)}
-        };paint.color=Color.rgb(52,71,80);paint.textSize=13f;c.drawText(if(angle==3)listOf("Базовый салон","Комфорт","Премиум")[s.cabin] else if(angle==1)"Спереди" else "Сзади",18f,307f,paint);c.restore()
+        val v=VehicleVisual(s,gear);val scale=minOf(width/540f,height/320f);if(scale<=0)return
+        c.save();c.translate((width-540*scale)/2,(height-320*scale)/2);c.scale(scale,scale)
+        val ink=Color.rgb(39,53,60)
+        val base=listOf(0x368777,0x426D9C,0xB34B48,0xB3C1C4,0xE2E5E3,0x384950)[s.paint] or (0xff shl 24)
+        fun rounded(x:Float,y:Float,w:Float,h:Float,color:Int,radius:Float=6f){
+            if(w<=0||h<=0)return
+            paint.shader=null;paint.style=Paint.Style.FILL;paint.color=color;c.drawRoundRect(x,y,x+w,y+h,radius,radius,paint)
+        }
+        fun line(x:Float,y:Float,z:Float,w:Float,color:Int,thick:Float=3f){
+            paint.shader=null;paint.style=Paint.Style.FILL;paint.color=color;paint.strokeWidth=thick;paint.strokeCap=Paint.Cap.ROUND;c.drawLine(x,y,z,w,paint)
+        }
+        fun gradient(path:android.graphics.Path,y1:Float,y2:Float,colors:IntArray){
+            paint.style=Paint.Style.FILL;paint.color=colors[0];paint.shader=android.graphics.LinearGradient(0f,y1,0f,y2,colors,null,android.graphics.Shader.TileMode.CLAMP)
+            c.drawPath(path,paint);paint.shader=null
+        }
+        if(angle==3){
+            val trim=listOf(0x667B84,0x9E8A72,0xB8A58A)[s.cabin] or (0xff shl 24)
+            val cabinWidth=s.width*.195f;val left=(540f-cabinWidth)/2;val right=540f-left
+            val cabin=android.graphics.Path().apply{moveTo(left+26,26f);quadTo(left,29f,left,65f);lineTo(left,264f);quadTo(left,286f,left+25,286f);lineTo(right-25,286f);quadTo(right,286f,right,264f);lineTo(right,65f);quadTo(right,29f,right-26,26f);close()}
+            gradient(cabin,26f,286f,intArrayOf(Color.rgb(101,116,122),ink));stroke(c,cabin,ink,2f)
+            rounded(left+14,42f,cabinWidth-28,42f,tint(trim,Color.BLACK,.24f),11f)
+            rounded(left+23,48f,96f,19f,ink)
+            for(i in 0..2){paint.color=Color.rgb(188,211,217);c.drawCircle(left+40+i*26,57f,6f,paint)}
+            paint.style=Paint.Style.STROKE;paint.color=Color.rgb(27,35,39);paint.strokeWidth=7f;c.drawCircle(left+69,90f,24f,paint);paint.style=Paint.Style.FILL
+            line(left+46,90f,left+92,90f,ink,5f);line(left+69,90f,left+69,111f,ink,5f)
+            paint.color=tint(trim,Color.BLACK,.4f);c.drawCircle(left+69,90f,8f,paint)
+            val seatW=(cabinWidth-86f)/2f
+            for(sx in listOf(left+19,right-19-seatW)){
+                rounded(sx,122f,seatW,73f,tint(trim,Color.BLACK,.30f),12f)
+                rounded(sx+7,130f,seatW-14,57f,trim,10f)
+                rounded(sx+12,109f,seatW-24,24f,tint(trim,Color.WHITE,.12f),8f)
+                line(sx+12,143f,sx+seatW-12,143f,tint(trim,Color.BLACK,.22f),1.5f)
+                line(sx+12,163f,sx+seatW-12,163f,tint(trim,Color.BLACK,.22f),1.5f)
+            }
+            rounded(left+19,217f,cabinWidth-38,53f,tint(trim,Color.BLACK,.25f),12f)
+            rounded(left+27,224f,cabinWidth-54,36f,trim,8f)
+            for(i in 1..2){val sx=left+27+(cabinWidth-54)*i/3f;line(sx,225f,sx,259f,tint(trim,Color.BLACK,.27f),2f)}
+            rounded(251f,102f,38f,96f,Color.rgb(65,77,83),7f)
+            rounded(261f,113f,18f,31f,ink,3f);line(270f,128f,270f,112f,Color.rgb(183,195,198),3f)
+            if(s.cabin>0)rounded(256f,157f,28f,29f,tint(trim,Color.WHITE,.12f),5f)
+            if(s.cabin==2)rounded(243f,51f,54f,24f,Color.rgb(99,159,181),4f)
+        }else{
+            val front=angle==1
+            val bw=s.width*.19f;val x=(540f-bw)/2f;val right=x+bw
+            val floor=265f-v.clearance*.12f
+            val roofY=(floor-s.height*.105f).coerceIn(34f,125f)
+            val shoulder=(roofY+(floor-roofY)*.57f).coerceIn(roofY+45f,floor-52f)
+            val wheelW=(v.tyreWidth*.12f).coerceIn(20f,42f)
+            val wheelH=(v.wheelRadius*2f*.105f).coerceIn(48f,85f)
+            val ground=(floor+v.clearance*.12f)
+            paint.color=Color.argb(35,25,40,48);c.drawOval(x-18,ground-6,right+18,ground+12,paint)
+            for(wx in listOf(x+4,right-wheelW-4)){
+                rounded(wx,ground-wheelH,wheelW,wheelH,Color.rgb(32,40,45),8f)
+                for(i in 1..3)line(wx+5,ground-wheelH+12*i,wx+wheelW-5,ground-wheelH+12*i,Color.rgb(57,66,70),1.2f)
+            }
+            val inset=if(s.base in 5..7)30f else 42f
+            val cabin=android.graphics.Path().apply{
+                moveTo(x+12,shoulder+9);quadTo(x+inset,roofY+4,x+inset+18,roofY)
+                lineTo(right-inset-18,roofY+s.roof*2f);quadTo(right-inset,roofY+4,right-12,shoulder+9);close()
+            }
+            gradient(cabin,roofY,shoulder,intArrayOf(tint(base,Color.WHITE,.48f),base));stroke(c,cabin,ink,2f)
+            val glass=android.graphics.Path().apply{
+                moveTo(x+23,shoulder-3);quadTo(x+inset+7,roofY+10,x+inset+23,roofY+10)
+                lineTo(right-inset-23,roofY+10+s.roof*2f);quadTo(right-inset-7,roofY+10,right-23,shoulder-3);close()
+            }
+            gradient(glass,roofY,shoulder,intArrayOf(Color.rgb(188,214,223),Color.rgb(78,112,127),Color.rgb(46,65,76)));stroke(c,glass,ink,2f)
+            c.save();c.clipPath(glass);line(x+inset+29,roofY+4,x+inset+70,shoulder+5,Color.argb(75,255,255,255),13f);c.restore()
+            if(front){line(270f,shoulder-5,235f,shoulder-17,ink,2f);line(281f,shoulder-5,316f,shoulder-17,ink,2f)}
+            rounded(x-13,shoulder-14,34f,16f,tint(base,Color.BLACK,.18f));rounded(right-21,shoulder-14,34f,16f,tint(base,Color.BLACK,.18f))
+            val body=android.graphics.Path().apply{
+                moveTo(x+8,shoulder);quadTo(x,shoulder+14,x,shoulder+32);lineTo(x+3,floor-9)
+                quadTo(x+5,floor,x+18,floor);lineTo(right-18,floor);quadTo(right-5,floor,right-3,floor-9);lineTo(right,shoulder+32);quadTo(right,shoulder+14,right-8,shoulder);close()
+            }
+            gradient(body,shoulder,floor,intArrayOf(tint(base,Color.WHITE,.38f),base,tint(base,Color.BLACK,.38f)));stroke(c,body,ink,2f)
+            line(x+14,shoulder+12,right-14,shoulder+12,tint(base,Color.WHITE,.35f),2f)
+            val bumperH=12f+s.bumper*4f
+            rounded(x+9,floor-bumperH-3,bw-18,bumperH,Color.rgb(52,65,71),5f)
+            if(front){
+                val grillW=(bw*.31f);val gx=(540-grillW)/2
+                rounded(gx,shoulder+25,grillW,28f,ink,4f)
+                if(s.grille!=1)for(i in 1..4)line(gx+5,shoulder+25+i*5,gx+grillW-5,shoulder+25+i*5,Color.rgb(147,168,174),1.4f)
+                if(s.grille!=0)for(i in 1..8)line(gx+i*grillW/9,shoulder+29,gx+i*grillW/9,shoulder+49,Color.rgb(147,168,174),1.4f)
+            }else{
+                line(x+17,shoulder+28,right-17,shoulder+28,tint(base,Color.BLACK,.33f),2f)
+                if(s.spoiler>0)rounded(x+8,shoulder-8-s.spoiler*7,bw-16,8f,ink,4f)
+            }
+            val lampW=bw*.18f
+            for(lx in listOf(x+17,right-17-lampW)){
+                val lamp=if(front)Color.rgb(245,238,194)else Color.rgb(183,48,42)
+                val ly=shoulder+23
+                if(s.lights==1){paint.color=ink;c.drawCircle(lx+lampW/2,ly+13,17f,paint);paint.color=lamp;c.drawCircle(lx+lampW/2,ly+13,14f,paint)}
+                else{val lh=if(s.lights==2)11f else 23f;rounded(lx-2,ly-2,lampW+4,lh+4,ink,5f);rounded(lx,ly,lampW,lh,lamp,4f);line(lx+4,ly+3,lx+lampW-4,ly+3,tint(lamp,Color.WHITE,.55f),1.5f)}
+            }
+            rounded(240f,floor-bumperH-22,60f,14f,Color.rgb(220,227,229),2f)
+            if(!front)rounded(right-48,floor+1,19f,5f,Color.rgb(92,105,109),2f)
+        }
+        paint.shader=null;paint.style=Paint.Style.FILL;paint.color=ink;paint.textSize=13f;paint.textAlign=Paint.Align.LEFT
+        c.drawText(if(angle==3)listOf("Базовый салон","Комфорт","Премиум")[s.cabin] else if(angle==1)"Спереди" else "Сзади",18f,307f,paint)
+        c.restore()
     }
 }
 
