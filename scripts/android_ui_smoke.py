@@ -255,7 +255,38 @@ try:
     assert saved()["p.1.stage"]=="3"
     state=wait_saved(lambda x:int(x["p.1.sold"])>0,180)
     screenshot("12-own-engine-car-sale")
-    print("ANDROID_UI_PASS: first car, family research, own engine development, installation, second launch and sale",flush=True)
+    # Campaign is paid from the real company balance; normal calendar produces the report.
+    click("Проекты",False)
+    click("Открыть модель")
+    click("Рынки")
+    click("Маркетинг модели")
+    text_node("Новая кампания")
+    screenshot("13-marketing-setup")
+    before=saved()
+    click("Запустить кампанию",False)
+    after=saved()
+    assert after["marketing"]=="1" and after["ad.0.budget"]=="1000"
+    assert int(after["cash"])==int(before["cash"])-1000 and after["ad.0.observed"]=="0"
+    screenshot("14-marketing-started")
+    click("История кампаний")
+    text_node("История кампаний",False)
+    screenshot("15-marketing-history")
+    click("‹  Офис",False)
+    state=wait_saved(lambda x:int(x.get("ad.0.observed","0"))>=1,120)
+    assert int(state["ad.0.sales"])>=0 and int(state["ad.0.revenue"])>=0
+    adb("shell","am","force-stop",PKG)
+    start()
+    click("Продолжить",False)
+    assert int(saved()["ad.0.observed"])>=1
+    click("Проекты",False)
+    click("Открыть модель")
+    click("Рынки")
+    click("Маркетинг модели")
+    click("История кампаний")
+    text_node("Продано целевой аудитории")
+    screenshot("16-marketing-restored")
+    print("ANDROID_UI_MARKETING_PASS: campaign payment, ordinary calendar, report, restart",flush=True)
+    print("ANDROID_UI_PASS: first car, family research, own engine development, installation, second launch and sale, marketing",flush=True)
     print("ANDROID_UI_JOURNEY_RESULT month="+state["month"]+" ownCarSold="+state["p.1.sold"]+" cash="+state["cash"],flush=True)
 except Exception:
     try:

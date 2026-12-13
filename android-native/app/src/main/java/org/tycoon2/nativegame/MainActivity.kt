@@ -756,10 +756,12 @@ class MainActivity : Activity() {
     private fun modelMarketing(name:String){form("Маркетинг модели",freezeClock=true,pinFooter=true){b->
         val g=game!!;heading(b,name);valueRow(b,"Бюджет компании",money(g.cash))
         label(b,"Реклама повышает заметность автомобиля среди выбранной аудитории. Не меняет качество, цену, запасы и предельный спрос.")
+        if(g.campaignHistory(name).isNotEmpty())button(b,"История кампаний"){marketingHistory(name)}
         for(c in g.campaigns(name)){
             heading(b,g.territoryName(c.country)+" · "+c.audience.title)
             valueRow(b,"Оплачено",money(c.budget));valueRow(b,"Осталось месяцев",(c.end-g.month).coerceAtLeast(0).toString())
             valueRow(b,"Заметность в текущем месяце","+ "+g.marketingLift(name,c.country,c.audience)+"%")
+            valueRow(b,"Продано целевой аудитории",c.audienceSales.toString());valueRow(b,"Выручка аудитории",money(c.audienceRevenue))
         }
         val markets=g.marketingCountries(name)
         if(markets.isEmpty()){label(b,"Нет доступного розничного рынка. Откройте сеть и разрешите продажи модели.");button(b,"Назад"){modelWorkspace(name,2)};return@form}
@@ -768,6 +770,20 @@ class MainActivity : Activity() {
         val budget=input(b,"Бюджет за весь срок (USD)", "1000",true,true);val duration=input(b,"Месяцев (1–12)","3",true,true)
         label(b,"Бюджет списывается один раз при запуске. Реклама начнётся в следующем игровом месяце. Отключение рынка не возвращает деньги. Продажи не гарантированы.")
         val actions=split(b);button(actions,"Назад"){modelWorkspace(name,2)};button(actions,"Запустить кампанию"){g.startMarketing(name,markets[market.selectedItemPosition],CustomerGroup.entries[audience.selectedItemPosition],budget.text.toString().toLong(),duration.text.toString().toInt());save();refresh();modelMarketing(name)}
+    }}
+    private fun marketingHistory(name:String){form("История кампаний",freezeClock=true,pinFooter=true){b->
+        val g=game!!;heading(b,name)
+        label(b,"Фактические продажи выбранной аудитории за наблюдаемые месяцы. Это не дополнительные продажи от рекламы и не чистая прибыль.")
+        for(c in g.campaignHistory(name)){
+            heading(b,g.territoryName(c.country)+" · "+c.audience.title)
+            valueRow(b,"Статус",when{g.month<c.start->"Запланирована";g.month>=c.end->"Завершена";else->"Идёт"})
+            valueRow(b,"Игровые месяцы","${c.start}–${c.end}")
+            valueRow(b,"Оплаченный бюджет",money(c.budget));valueRow(b,"Месяцы с данными","${c.observedMonths} / ${minOf(c.months,(g.month-c.start+1).coerceAtLeast(0))}")
+            valueRow(b,"Продано целевой аудитории",c.audienceSales.toString());valueRow(b,"Выручка аудитории",money(c.audienceRevenue))
+            if(c.observedMonths<minOf(c.months,(g.month-c.start+1).coerceAtLeast(0)))label(b,"Часть кампании прошла в прежней версии без сбора этой статистики.")
+            divider(b)
+        }
+        button(b,"Назад"){modelMarketing(name)}
     }}
     private fun launchSetup(name:String){form("Подготовка выпуска",freezeClock=true,pinFooter=true){b->
         val g=game!!;val p=g.projects.first{it.name==name};require(p.stage in 1..2)

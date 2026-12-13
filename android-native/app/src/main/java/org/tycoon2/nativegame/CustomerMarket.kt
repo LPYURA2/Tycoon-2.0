@@ -29,10 +29,11 @@ object CustomerMarket {
         val factor=(acceptable*100/price).coerceIn(20L,120L)
         return (score*factor/100).toInt().coerceIn(1,100)
     }
-    fun allocate(demand:Map<CustomerGroup,Int>,offers:List<CustomerOffer>,limits:Map<String,Int>,tick:Int):Map<String,Int>{
+    fun allocate(demand:Map<CustomerGroup,Int>,offers:List<CustomerOffer>,limits:Map<String,Int>,tick:Int,onGroup:((CustomerGroup,Map<String,Int>)->Unit)?=null):Map<String,Int>{
         require(tick>=0&&demand.values.all{it>=0}&&offers.map{it.id}.distinct().size==offers.size&&limits.values.all{it>=0}&&offers.all{it.company in limits})
         val result=offers.associate{it.id to 0}.toMutableMap();val remaining=limits.toMutableMap();val groups=CustomerGroup.entries
         for(i in groups.indices){val group=groups[(i+tick%groups.size)%groups.size];val bids=offers.map{MarketBid(it.id,it.company,minOf(it.stock-result.getValue(it.id),it.ceilings[group]?:0),it.weights[group]?:0)};val n=CompetitiveMarket.allocate(demand[group]?:0,bids,remaining,tick)
+            onGroup?.invoke(group,n)
             for(o in offers){val sold=n.getValue(o.id);result[o.id]=result.getValue(o.id)+sold;remaining[o.company]=remaining.getValue(o.company)-sold}}
         return result
     }

@@ -40,5 +40,31 @@ fun marketingTests(){
         val base=sell(50);val promoted=sell(70)
         check(promoted.getValue("a")>=base.getValue("a")&&promoted.getValue("a")<=5&&promoted.values.sum()==9)
     }
-    println("$passed/4 Marketing PASS")
+    test("observed group sales reconcile with retail and survive campaign end"){
+        val g=game()
+        for(group in CustomerGroup.entries)g.startMarketing("Car",g.home,group,1,1)
+        g.advance()
+        val rows=g.campaignHistory("Car")
+        check(rows.size==4&&rows.all{it.observedMonths==1})
+        check(rows.sumOf{it.audienceSales}==g.retailLast("Car").toLong())
+        check(rows.sumOf{it.audienceRevenue}==g.retailLast("Car").toLong()*g.projects.single().price)
+        g.advance();check(g.campaigns("Car").isEmpty()&&g.campaignHistory("Car")==rows)
+        val restored=Game.decode(g.edition,g.encode());check(restored.campaignHistory("Car")==rows)
+    }
+    test("disabled market and repeated nonoverlapping campaign history"){
+        val g=game();g.startMarketing("Car",g.home,CustomerGroup.FAMILY,1,1)
+        g.setRetailMarkets("Car",emptySet());g.advance()
+        check(g.campaignHistory("Car").single().let{it.observedMonths==1&&it.audienceSales==0L&&it.audienceRevenue==0L})
+        g.setRetailMarkets("Car",null);g.startMarketing("Car",g.home,CustomerGroup.FAMILY,1,1)
+        val copy=Game.decode(g.edition,g.encode());check(copy.campaignHistory("Car")==g.campaignHistory("Car"))
+        g.advance();copy.advance();check(g.campaignHistory("Car")==copy.campaignHistory("Car")&&g.campaignHistory("Car").size==2)
+    }
+    test("v47 campaign migrates without inventing prior sales"){
+        val g=game();g.startMarketing("Car",g.home,CustomerGroup.FAMILY,1000,3);g.advance()
+        val old=g.encode().replace("version=48","version=47").lineSequence().filterNot{it.startsWith("ad.0.observed=")||it.startsWith("ad.0.sales=")||it.startsWith("ad.0.revenue=")}.joinToString("\n")
+        val copy=Game.decode(g.edition,old)
+        check(copy.campaignHistory("Car").single().let{it.observedMonths==0&&it.audienceSales==0L&&it.audienceRevenue==0L})
+        copy.advance();check(copy.campaignHistory("Car").single().observedMonths==1)
+    }
+    println("$passed/7 Marketing PASS")
 }
