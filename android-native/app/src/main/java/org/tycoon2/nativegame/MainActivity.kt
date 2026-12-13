@@ -356,7 +356,7 @@ class MainActivity : Activity() {
                     button(right,"Предприятия"){facilityNetwork()};if(g.regionalLogistics)button(right,"Склады и перевозки"){logisticsEditor()}
                 }
                 2->{
-                    valueRow(right,"Розничные продажи за месяц",s.retail.toString());valueRow(right,"Всего с оптом",p.lastSold.toString());valueRow(right,"Режим рынков",g.retailMarketsFor(name)?.let{if(it.isEmpty())"Без розницы" else it.joinToString{c->g.territoryName(c)}}?:"Все действующие");button(right,"Выбрать рынки"){modelRetailMarkets(name)};if(p.stage==3&&g.customerMarkets){button(right,"Маркетинг модели"){modelMarketing(name)}}
+                    valueRow(right,"Розничные продажи за месяц",s.retail.toString());valueRow(right,"Всего с оптом",p.lastSold.toString());valueRow(right,"Режим рынков",g.retailMarketsFor(name)?.let{if(it.isEmpty())"Без розницы" else it.joinToString{c->g.territoryName(c)}}?:"Все действующие");button(right,"Выбрать рынки"){modelRetailMarkets(name)};if(p.stage==3){if(g.customerMarkets)button(right,"Маркетинг модели"){modelMarketing(name)};button(right,"Оптовые продажи модели"){modelWholesale(name)}}
                     for(m in s.markets){heading(right,g.territoryName(m.country));valueRow(right,"Продажи модели",if(g.retailMarketEnabled(name,m.country))"Разрешены" else "Остановлены");valueRow(right,"Запас модели у дилеров",m.stock.toString());valueRow(right,"Груз в пути",m.incoming.toString());valueRow(right,"Общая мощность сети",m.capacity.toString());valueRow(right,"Ориентир цены",money(g.marketReference(m.country).toLong()))
                         for((group,score) in g.customerAppeal(name,m.country))valueRow(right,group.title,"$score / 100")
                         button(right,"Требования рынка"){modelLifecycle(name,m.country,true)}
@@ -922,10 +922,30 @@ class MainActivity : Activity() {
         fun show(){tabs.forEachIndexed{i,v->v.setBackgroundColor(if(i==selected)Color.rgb(217,232,226) else Color.TRANSPARENT)};right.removeAllViews();val(id,price,stock)=g.catalog().first{it.first==catalog[selected].first};heading(right,g.catalogLabel(id));val quotes=g.supplierQuotes(id);label(right,"Поставщики · цена / запас");for(q in quotes)valueRow(right,q.seller+" · "+g.territoryName(q.country),money(q.price.toLong())+" / "+q.stock);val supplier=choose(right,listOf("Автоматически · выгодная цена")+quotes.map{it.seller});valueRow(right,"У вас",g.inventory(id).toString());val qty=input(right,"Целевой запас",maxOf(10,g.inventory(id)).toString(),true);val limit=input(right,"Максимальная цена (USD)",price.toString(),true);button(right,"Закупить"){val units=if(supplier.selectedItemPosition==0)g.buy(id,qty.text.toString().toInt(),limit.text.toString().toInt())else g.buyFrom(quotes[supplier.selectedItemPosition-1].seller,id,qty.text.toString().toInt(),limit.text.toString().toInt());save();refresh();Toast.makeText(this,"Куплено: $units шт.",Toast.LENGTH_SHORT).show();show()}}
         catalog.forEachIndexed{i,(id,price,_)->tabs+=tab(left,"${g.catalogLabel(id)} · ${money(price.toLong())}",i==0){selected=i;show()}};show();divider(b);button(b,"К производству"){automotiveProduction()}
     }}
-    private fun tradeForm(supply:Boolean,spot:Boolean){form(if(spot)"Коммерческое предложение" else "Контракт"){b->val g=game!!;val items=if(supply)g.catalog().map{it.first}else g.projects.filter{it.stage==3}.map{it.name}
+    private fun modelWholesale(name:String){form("Оптовые продажи модели",freezeClock=true,pinFooter=true){b->
+        val g=game!!;val p=g.projects.first{it.name==name&&it.stage==3}
+        heading(b,name);valueRow(b,"Покупатель",Game.RIVAL)
+        valueRow(b,"Доступно на центральном складе",p.stock.toString())
+        valueRow(b,"Запас во всей сети",g.finishedStock(name).toString())
+        valueRow(b,"Розница / опт за прошлый месяц","${g.retailLast(name)} / ${(p.lastSold-g.retailLast(name)).coerceAtLeast(0)}")
+        valueRow(b,"Ориентир цены покупателя",money(g.referencePrice.toLong()))
+        label(b,"Опт возможен без дилерской сети и при отключённой рознице. Сделки исполняются с центрального склада до очередной сборки; готовый запас у дилеров не доступен для оптовой поставки.")
+        val product="model:$name"
+        for((_,c) in g.contracts().filterValues{it.offer.seller==g.owner&&it.offer.product==product}){
+            valueRow(b,"Договор · "+c.offer.buyer,"${c.offer.quantity} шт./мес. × "+money(c.offer.price.toLong()))
+            valueRow(b,"Состояние",tradeState(c.state));valueRow(b,"Поставки / срок","${c.delivered} / ${c.periods}")
+            if(c.state=="active"){valueRow(b,"Следующая поставка",eventDate(c.due));valueRow(b,"Пропуски поставщика / покупателя","${c.sellerMisses} / ${c.buyerMisses}")}
+        }
+        for((_,o) in g.offers().filterValues{it.seller==g.owner&&it.product==product})valueRow(b,"Разовая сделка · ${o.quantity} шт.",tradeState(o.state))
+        val actions=split(b);button(actions,"Разовая продажа"){tradeForm(false,true,name)};button(actions,"Новый договор"){tradeForm(false,false,name)}
+        button(b,"К модели"){modelWorkspace(name,2)}
+    }}
+    private fun tradeState(state:String)=when(state){"open","proposed"->"Ожидает ответа";"accepted"->"Исполнена";"active"->"Действует";"fulfilled"->"Выполнен";"ended_with_misses"->"Завершён с пропусками";"rejected"->"Отклонён";else->state}
+    private fun tradeForm(supply:Boolean,spot:Boolean,model:String?=null){form(if(spot)"Коммерческое предложение" else "Контракт"){b->val g=game!!;val items=if(supply)g.catalog().map{it.first}else g.projects.filter{it.stage==3&&(model==null||it.name==model)}.map{it.name}
         if(items.isEmpty()){label(b,"Сначала выпустите продукт");return@form}
         val item=choose(b,if(supply)items.map{g.catalogLabel(it)}else items);val qty=input(b,"Количество","10",true);val price=input(b,"Цена единицы (USD)",if(supply)(g.catalog().maxOfOrNull{it.second}?:45).toString() else g.referencePrice.toString(),true);val periods=if(spot)null else input(b,"Месяцев","3",true)
-        button(b,"Отправить"){change{val id=java.util.UUID.randomUUID().toString();val name=item.selectedItem.toString();val q=qty.text.toString().toInt();val p=price.text.toString().toInt();if(spot)g.offerSale(id,name,q,p)else if(supply)g.proposeSupply(id,name,q,p,periods!!.text.toString().toInt())else g.proposeSale(id,name,q,p,periods!!.text.toString().toInt())}}
+        if(!supply){label(b,"Покупатель: "+Game.RIVAL+". Оптовый покупатель оценивает цену, объём и собственные средства. Договор не гарантирует поставку без запаса.");if(model!=null)valueRow(b,"Доступно на центральном складе",g.projects.first{it.name==model}.stock.toString())}
+        button(b,"Отправить"){change{val id=java.util.UUID.randomUUID().toString();val name=items[item.selectedItemPosition];val q=qty.text.toString().toInt();val p=price.text.toString().toInt();if(spot)g.offerSale(id,name,q,p)else if(supply)g.proposeSupply(id,name,q,p,periods!!.text.toString().toInt())else g.proposeSale(id,name,q,p,periods!!.text.toString().toInt())};if(model!=null)modelWholesale(model)}
     }}
     private fun news() { if(edition==Edition.automotive){automotiveNews();return};form("Новости"){b->button(b,"История технологий"){technologyHistory()};button(b,"Модели конкурента"){rivalCatalog()};game!!.news.asReversed().take(100).forEach{label(b,it.text)}} }
     private fun technologyHistory(){if(edition==Edition.automotive){automotiveHistory();return};form("История технологий"){b->val g=game!!;if(g.historical)label(b,"Продажи в кампании не подтверждают мировое технологическое первенство. Старые сообщения сохранены как архив прототипа.");if(!g.verifiedHistory)label(b,"История до перехода на новый формат неполная. Первенство по отраслям не утверждается.");for(m in g.milestones.asReversed().filter{it.stage=="commercial"||it.company==g.owner})label(b,"%02d.%d — %s: %s / %s".format(m.month%12+1,g.startYear+m.month/12,m.company,if(m.stage=="research")"исследование" else "подтверждённая продажа",m.scope))}}

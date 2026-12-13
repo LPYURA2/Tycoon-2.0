@@ -46,7 +46,16 @@ jobs:
             echo "TYCOON_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
             echo 'artifact_name=tycoon-stable-signed-apks' >> "$GITHUB_OUTPUT"
           fi
-      - run: gradle -p android-native :app:testAutomotiveDebugUnitTest :app:assembleAutomotiveDebug :app:assembleTechnologyDebug
+      - name: Test and assemble Android (retry only transient Maven rate limit)
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if gradle -p android-native :app:testAutomotiveDebugUnitTest :app:assembleAutomotiveDebug :app:assembleTechnologyDebug 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"; then exit 0; fi
+            if ! grep -Eq 'Received status code 429|HTTP (error )?429' "$RUNNER_TEMP/gradle-build.log" || [ "$attempt" = 3 ]; then exit 1; fi
+            sleep "$((attempt * 30))"
+          done
+          exit 1
       - name: Upload native test diagnostics even on failure
         if: always()
         uses: actions/upload-artifact@v4
@@ -64,7 +73,7 @@ jobs:
       - name: Package complete tracked project and tested APKs
         run: |
           mkdir -p dist
-          git archive --format=zip --output=dist/Tycoon-Core-0.77-Full.zip HEAD
+          git archive --format=zip --output=dist/Tycoon-Core-0.78-Full.zip HEAD
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile, ZIP_DEFLATED
@@ -74,7 +83,7 @@ jobs:
           assert len(apks) == 2, apks
           reports = sorted(root.glob("test-results/testAutomotiveDebugUnitTest/*.xml"))
           assert reports, "Missing unit test results"
-          with ZipFile("dist/Tycoon-Core-0.77-Full.zip", "a", compression=ZIP_DEFLATED) as z:
+          with ZipFile("dist/Tycoon-Core-0.78-Full.zip", "a", compression=ZIP_DEFLATED) as z:
               for p in apks:
                   z.write(p, "release/apk/" + p.name)
               for p in reports:
@@ -83,8 +92,8 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: tycoon-core-0.77-full
-          path: dist/Tycoon-Core-0.77-Full.zip
+          name: tycoon-core-0.78-full
+          path: dist/Tycoon-Core-0.78-Full.zip
           if-no-files-found: error
       - name: Remove signing material
         if: always()
@@ -99,12 +108,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="core-0.77-${GITHUB_SHA:0:12}"
+          tag="core-0.78-${GITHUB_SHA:0:12}"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Checkpoint already published; preserving existing assets."
           else
             gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
-              --title "Core 0.77 · ${GITHUB_SHA:0:12}" \
+              --title "Core 0.78 · ${GITHUB_SHA:0:12}" \
               --notes "Automated tested Android checkpoint. Debug APKs may require reinstall unless owner signing is configured. Not a final game release." \
-              dist/Tycoon-Core-0.77-Full.zip android-native/app/build/outputs/apk/*/debug/*.apk
+              dist/Tycoon-Core-0.78-Full.zip android-native/app/build/outputs/apk/*/debug/*.apk
           fi

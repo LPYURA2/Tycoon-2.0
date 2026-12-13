@@ -35,5 +35,27 @@ fun modelRetailMarketTests(){
         check(runCatching{g.setRetailMarkets("Missing",emptySet())}.isFailure)
         check(g.retailMarketsFor("Car")==setOf(g.home))
     }
-    println("$passed/4 Model markets PASS")
+    test("wholesale spot and contract continue with all retail disabled"){
+        val g=game();g.setRetailMarkets("Car",emptySet());g.setStockTarget("Car",20)
+        repeat(3){g.advance()}
+        val price=g.referencePrice;val before=g.projects.single().sold;val buyerBefore=g.boughtProduct(Game.RIVAL,"Car")
+        g.offerSale("wholesale-spot","Car",2,price)
+        g.proposeSale("wholesale-contract","Car",3,price,2)
+        val restored=Game.decode(g.edition,g.encode())
+        var delivered=0L
+        repeat(3){
+            val stock=g.finishedStock("Car");val oldSold=g.projects.single().sold;val cash=g.cash
+            g.advance();restored.advance()
+            check(g.retailLast("Car")==0&&g.marketSales(g.home)==0&&g.marketSales(Country.JP)==0)
+            val sold=g.projects.single().sold-oldSold;delivered+=sold
+            check(g.finishedStock("Car")+sold==stock+(g.modelProduced("Car")?:0))
+            val report=g.operationsHistory.last();check(report.opening==cash&&report.closing==g.cash&&report.received>=sold*price)
+            check(g.cash==restored.cash&&g.projects==restored.projects&&g.contracts()==restored.contracts()&&g.offers()==restored.offers())
+        }
+        check(g.offers().getValue("wholesale-spot").state=="accepted")
+        check(g.contracts().getValue("wholesale-contract").state=="fulfilled")
+        check(delivered==8L&&g.projects.single().sold==before+8&&g.boughtProduct(Game.RIVAL,"Car")==buyerBefore+8)
+        println("WHOLESALE_ONLY_RESULT sold=$delivered revenue=${delivered*price} retail=${g.retailLast("Car")}")
+    }
+    println("$passed/5 Model markets PASS")
 }
