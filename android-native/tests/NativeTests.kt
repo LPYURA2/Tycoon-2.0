@@ -72,4 +72,5 @@ fun main() {
     operatingPlannerTests()
     designerComparisonTests()
     enginePresetTests()
+    bodyFinishTests()
 }

@@ -37,11 +37,28 @@ def tap(node):
     adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
     time.sleep(.6)
 
+def acknowledge_overlay(tree):
+    nodes=list(tree.iter("node"))
+    if any(n.get("package")=="android" and n.get("resource-id")=="android:id/immersive_cling_title" for n in nodes):
+        ok=next((n for n in nodes if n.get("package")=="android" and n.get("resource-id")=="android:id/ok"),None)
+        if ok is not None:
+            screenshot("00-android-fullscreen-tutorial")
+            tap(ok)
+            return True
+    if any(n.get("package")==PKG and n.get("text")=="Важные события" for n in nodes):
+        close=next((n for n in nodes if n.get("package")==PKG and n.get("text","").strip().casefold()=="закрыть"),None)
+        if close is not None:
+            tap(close)
+            return True
+    return False
+
 def find(predicate, description, scroll=True):
     # First inspect the current viewport, then scroll down and back up.
     for direction in ([0, 1, -1] if scroll else [0]):
         for _ in range(1 if direction == 0 else 6):
             tree = hierarchy()
+            if acknowledge_overlay(tree):
+                tree=hierarchy()
             for node in tree.iter("node"):
                 if predicate(node) and len(bounds(node)) == 4:
                     x1,y1,x2,y2 = bounds(node)
@@ -142,6 +159,13 @@ try:
     tap(find(lambda n:n.get("content-desc")=="Раздел: Обзор","pinned overview category",False))
     text_node("Комплектация автомобиля",False)
     enter("SmokeCar")
+    tap(find(lambda n:n.get("content-desc")=="Раздел: Кузов","body category",False))
+    text_node("Материалы и оформление")
+    text_node("Материал кузова")
+    click("Сталь")
+    click("Лёгкие сплавы")
+    screenshot("03c-body-material")
+    tap(find(lambda n:n.get("content-desc")=="Раздел: Обзор","overview category",False))
     screenshot("03-designer")
     click("Сохранить черновик")
     state=saved()
@@ -161,6 +185,7 @@ try:
     find(lambda n:n.get("content-desc","").startswith("Разработка проектов:"),"office development progress",False)
     state=saved()
     assert state["p.0.name"]=="SmokeCar" and state["products"]=="1" and state["vehicleDraft"]==""
+    assert state["p.0.gear"].split(",")[10]=="1"
     screenshot("06-prototype")
     wait_saved(lambda s:int(s["p.0.stage"])>=1,110)
     click("Проекты",False)
@@ -176,6 +201,8 @@ try:
     # Continue the same campaign without editing the saved game or speeding up time.
     click("Проекты",False)
     click("Новая модель",False)
+    text_node("Лицензия на автомобиль",False)
+    click("Открыть конструктор")
     text_node("Создание автомобиля",False)
     enter("SmokeNext")
     tap(find(lambda n:n.get("content-desc")=="Раздел: Двигатель","engine category",False))

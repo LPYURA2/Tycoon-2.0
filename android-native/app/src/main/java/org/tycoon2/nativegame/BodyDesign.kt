@@ -21,3 +21,17 @@ data class BodyShape(val base:Int,val length:Int,val width:Int,val height:Int,va
     }
 }
 data class BodyProject(val name:String,val shape:BodyShape,val due:Int)
+
+/** Model-specific finish on existing geometry, distinct from independent body engineering. */
+data class BodyFinish(val paint:Int=0,val lights:Int=0,val spoiler:Int=0,val grille:Int=0,val bumper:Int=0,val material:Int=0,val cabin:Int=0){
+    init { require(paint in 0..5&&listOf(lights,spoiler,grille,bumper,material,cabin).all{it in 0..2}) }
+    fun apply(s:BodyShape)=s.copy(paint=paint,lights=lights,spoiler=spoiler,grille=grille,bumper=bumper,material=material,cabin=cabin)
+    private fun neutral()=BodyShape(0,4200,1690,1410,2520,0,4,0)
+    val massDelta get()=apply(neutral()).mass-neutral().mass
+    val extraCost get()=apply(neutral()).extraCost-neutral().extraCost
+    val dragDelta get()=spoiler+grille-bumper
+    val qualityDelta get()=apply(neutral()).qualityDelta-neutral().qualityDelta
+    val values get()=listOf(paint,lights,spoiler,grille,bumper,material,cabin)
+    val isStandard get()=values.all{it==0}
+    companion object { fun decode(a:List<Int>):BodyFinish{require(a.size==7);return BodyFinish(a[0],a[1],a[2],a[3],a[4],a[5],a[6])} }
+}
