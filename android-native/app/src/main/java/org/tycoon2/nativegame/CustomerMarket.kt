@@ -20,6 +20,15 @@ object CustomerMarket {
         return (score+fit).coerceIn(1,100)
     }
     fun willingness(group:CustomerGroup,reference:Int)=((reference.toLong()*when(group){CustomerGroup.ECONOMY->85;CustomerGroup.FAMILY->110;CustomerGroup.SPORT->155;CustomerGroup.COMFORT->175})/100).coerceIn(1,Int.MAX_VALUE.toLong()).toInt()
+    /** Price is evaluated for every customer group, including comfort and sport.
+     * High intrinsic appeal permits a modest premium; the score is not a sales forecast.
+     */
+    fun priceAdjustedAppeal(group:CustomerGroup,score:Int,price:Int,reference:Int):Int{
+        require(score in 1..100&&price>0&&reference>0)
+        val acceptable=willingness(group,reference).toLong()*(100+(score-60).coerceAtLeast(0)/2)/100
+        val factor=(acceptable*100/price).coerceIn(20L,120L)
+        return (score*factor/100).toInt().coerceIn(1,100)
+    }
     fun allocate(demand:Map<CustomerGroup,Int>,offers:List<CustomerOffer>,limits:Map<String,Int>,tick:Int):Map<String,Int>{
         require(tick>=0&&demand.values.all{it>=0}&&offers.map{it.id}.distinct().size==offers.size&&limits.values.all{it>=0}&&offers.all{it.company in limits})
         val result=offers.associate{it.id to 0}.toMutableMap();val remaining=limits.toMutableMap();val groups=CustomerGroup.entries
