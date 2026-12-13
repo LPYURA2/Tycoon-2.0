@@ -69,4 +69,5 @@ fun main() {
     platformDesignTests()
     automotiveJourneyTests()
     designerReadinessTests()
+    operatingPlannerTests()
 }
