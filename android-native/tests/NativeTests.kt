@@ -59,4 +59,5 @@ fun main() {
     modelLifecycleTests()
     operationsTests()
     strategyCampaignTests()
+    companyPulseTests()
 }
