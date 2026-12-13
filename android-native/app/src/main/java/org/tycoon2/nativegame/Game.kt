@@ -753,6 +753,16 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     private var memory = MarketMemory()
     val milestones get()=memory.milestones
     val reviews get()=memory.reviews
+    /** Resolve immutable review records through model identity, never through unstructured news text. */
+    fun publicReviews(ownOnly:Boolean?=null,model:String?=null):List<PublicModelReview>{
+        val catalogue=marketRows().associateBy{it.second}
+        return memory.reviews.asReversed().mapNotNull{review->
+            val row=catalogue[review.product]?:return@mapNotNull null
+            val own=row.first==owner
+            if((ownOnly!=null&&own!=ownOnly)||(model!=null&&row.third.name!=model))null
+            else PublicModelReview(row.first,row.third.name,own,review)
+        }
+    }
     val verifiedHistory get()=memory.completeHistory
     fun firstIn(scope:String,stage:String)=if(historical) null else memory.first(scope,stage)
     var rivalResearchDue = -1; private set

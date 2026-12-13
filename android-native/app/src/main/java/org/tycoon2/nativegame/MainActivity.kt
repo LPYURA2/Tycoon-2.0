@@ -168,7 +168,7 @@ class MainActivity : Activity() {
         label(b,"Рекомендации по текущим данным, не обязательные задания.")
     }
     private fun navButton(box:LinearLayout,title:String,icon:Int,action:()->Unit):Button=Button(this).apply{text=title;setCompoundDrawablesWithIntrinsicBounds(0,icon,0,0);compoundDrawablePadding=2;setOnClickListener{safe(action)}
-        if(edition==Edition.automotive){background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22344750),null,android.graphics.drawable.ColorDrawable(Color.WHITE));backgroundTintList=null;elevation=0f;stateListAnimator=null;setTextColor(getColor(R.color.game_ink));compoundDrawableTintList=android.content.res.ColorStateList.valueOf(getColor(R.color.game_ink));setPadding(0,0,0,0);minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0;maxLines=1;gravity=android.view.Gravity.CENTER;setTextSize(12f)}
+        if(edition==Edition.automotive){contentDescription="Раздел офиса: "+title;background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22344750),null,android.graphics.drawable.ColorDrawable(Color.WHITE));backgroundTintList=null;elevation=0f;stateListAnimator=null;setTextColor(getColor(R.color.game_ink));compoundDrawableTintList=android.content.res.ColorStateList.valueOf(getColor(R.color.game_ink));setPadding(0,0,0,0);minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0;maxLines=1;gravity=android.view.Gravity.CENTER;setTextSize(12f)}
         box.addView(this,LinearLayout.LayoutParams(0,if(edition==Edition.automotive)-1 else -2,1f).apply{setMargins(3,0,3,0)})}
     /** Shared two-column layout for the remaining approved information screens. */
     private fun section(body:LinearLayout,names:List<String>,initial:Int=0,fixed:Boolean=false,render:(Int,LinearLayout)->Unit){
@@ -214,9 +214,38 @@ class MainActivity : Activity() {
         3->{heading(right,"Договоры и разовые сделки");if(g.contracts().isEmpty()&&g.offers().isEmpty())label(right,"Нет договоров и сделок");for((_,c) in g.contracts()){valueRow(right,c.offer.product,"${c.state} · ${c.delivered}/${c.periods} поставок");label(right,"${c.offer.seller} → ${c.offer.buyer} · пропуски ${c.sellerMisses}/${c.buyerMisses}")};for((_,o) in g.offers())valueRow(right,o.product,"${o.quantity} шт. · ${o.state}")}
         else->{heading(right,"Рыночные данные");button(right,"Обзор рынка"){marketOverview()};if(g.historical&&g.home!=Country.LOCAL)button(right,"Мировой рынок"){worldMarket()};button(right,"Модели конкурента"){rivalCatalog()}}}
     }}}
-    private fun automotiveNews(){form("Новости",fixedBody=true){b->val g=game!!;section(b,listOf("Все события","Важные события","История технологий","Конкурент"),fixed=true){index,right->
-        if(index==2){heading(right,"История технологий");button(right,"Открыть реестр"){technologyHistory()}}else if(index==3){heading(right,"Модели конкурента");button(right,"Открыть каталог"){rivalCatalog()}}else{val items=g.news.asReversed().filter{index==0||it.important}.take(100);if(items.isEmpty())label(right,"Нет событий");for(n in items){label(right,eventDate(n.month));label(right,n.text);divider(right)};label(right,"Последние 100 событий выбранного раздела.")}
-    }}}
+    private fun automotiveNews(initial:Int=0){form("Новости",fixedBody=true){b->val g=game!!
+        val title=if(g.year<1995)"Отраслевая пресса"else "АвтоNet · отраслевые публикации"
+        heading(b,title)
+        section(b,listOf("Все события","Важные события","Обзоры моделей","История технологий","Конкурент"),initial,fixed=true){index,right->
+            when(index){
+                2->{heading(right,"Оценки покупателей");label(right,"Архив оценок симуляции после розничных продаж. Не опросы владельцев и не испытания долговечности.");button(right,"Открыть архив обзоров"){reviewArchive()};val latest=g.publicReviews().take(3);if(latest.isEmpty())label(right,"Обзоры появятся после розничных продаж.");for(review in latest){valueRow(right,review.company+" · "+review.model,eventDate(review.assessment.month));valueRow(right,"Экономные / энтузиасты","${review.assessment.value} / ${review.assessment.enthusiast}");divider(right)}}
+                3->{heading(right,"История технологий");button(right,"Открыть реестр"){technologyHistory()}}
+                4->{heading(right,"Модели конкурента");button(right,"Открыть каталог"){rivalCatalog()}}
+                else->{val items=g.news.asReversed().filter{index==0||it.important}.take(100);if(items.isEmpty())label(right,"Нет событий");for(n in items){label(right,eventDate(n.month));label(right,n.text);divider(right)};label(right,"Последние 100 событий выбранного раздела.")}
+            }
+        }
+    }}
+    private fun reviewArchive(model:String?=null,initial:Int=0){form("Архив обзоров",freezeClock=true,fixedBody=true,pinFooter=true){b->
+        val g=game!!;heading(b,model?:"Автомобильные обзоры");label(b,"Исторические оценки на дату публикации. Цена и ориентир рынка сохранены на ту дату.")
+        section(b,if(model==null)listOf("Все модели","Мои автомобили","Конкуренты")else listOf("Моя модель"),initial,fixed=true){index,right->
+            val own=if(model!=null)true else when(index){1->true;2->false;else->null}
+            val reviews=g.publicReviews(own,model)
+            if(reviews.isEmpty())label(right,"Нет обзоров для выбранного раздела.")
+            for(entry in reviews.take(100)){
+                val q=entry.assessment;heading(right,entry.model);label(right,entry.company+" · "+eventDate(q.month))
+                valueRow(right,"Цена на дату оценки",money(q.price.toLong()))
+                valueRow(right,"Ориентир рынка на дату оценки",money(q.reference.toLong()))
+                valueRow(right,"Экономные покупатели","${q.value}/100")
+                valueRow(right,"Энтузиасты","${q.enthusiast}/100")
+                valueRow(right,"Расчётное качество / ориентир","${q.quality} / ${q.benchmark}")
+                if(entry.own)button(right,"Открыть модель"){modelWorkspace(entry.model,3)}
+                divider(right)
+            }
+            if(reviews.size>100)label(right,"Показаны 100 последних обзоров из ${reviews.size}.")
+        }
+        button(b,if(model==null)"К новостям"else "К модели"){if(model==null)automotiveNews(2)else modelWorkspace(model,2)}
+    }}
     private fun automotiveHistory(){form("История технологий",fixedBody=true){b->val g=game!!;section(b,listOf("Все записи","Исследования","Продажи"),fixed=true){index,right->
         val items=g.milestones.asReversed().filter{(it.stage=="commercial"||it.company==g.owner)&&(index==0||index==1&&it.stage=="research"||index==2&&it.stage=="commercial")};if(items.isEmpty())label(right,"Нет подтверждённых записей");for(m in items)valueRow(right,"${eventDate(m.month)} · ${m.scope}","${m.company} · ${if(m.stage=="research")"Исследование" else if(m.stage=="commercial")"Продажа" else m.stage}");label(right,"Продажа не доказывает мировое технологическое первенство.");if(!g.verifiedHistory)label(right,"История старого сохранения неполная.")
     }}}
@@ -1010,7 +1039,7 @@ class MainActivity : Activity() {
         button(b,"К обзору рынка"){if(country==g.home)marketOverview()else countryMarket(country)}
     }}
     private fun marketOverview(){form("Обзор рынка"){b->val g=game!!
-        label(b,"${g.territoryName(g.home)} · ${g.date} · внутренний спрос ${g.demandAt()} машин/мес.");if(g.extendedCatalog){button(b,"Покупатели и пригодность моделей"){customerProfile()};if(g.customerMarkets)button(b,"Сравнить автомобили"){marketComparisonScreen(g.home)}}
+        label(b,"${g.territoryName(g.home)} · ${g.date} · внутренний спрос ${g.demandAt()} машин/мес.");if(g.extendedCatalog){button(b,"Покупатели и пригодность моделей"){customerProfile()};if(g.customerMarkets)button(b,"Сравнить автомобили"){marketComparisonScreen(g.home)};if(edition==Edition.automotive)button(b,"Архив обзоров"){reviewArchive()}}
         if(!g.retailReportAvailable)label(b,"Нет данных последнего рыночного расчёта") else {
             label(b,"Фактическая розница всех активных рынков: ${g.retailTotal}")
             for(p in g.projects.filter{it.stage==3})label(b,"${g.owner} · ${p.name} · текущая цена ${money(p.price.toLong())} · розница ${g.retailLast(p.name)}")

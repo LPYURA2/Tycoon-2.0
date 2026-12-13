@@ -6,6 +6,8 @@ import java.io.StringWriter
 
 data class Milestone(val month:Int,val company:String,val technology:String,val stage:String,val scope:String,val product:String="")
 data class Reception(val month:Int,val product:String,val price:Int,val quality:Int,val benchmark:Int,val reference:Int,val value:Int,val enthusiast:Int)
+/** Public, dated assessment. Historical price and benchmark are not current model specifications. */
+data class PublicModelReview(val company:String,val model:String,val own:Boolean,val assessment:Reception)
 class MarketMemory(val completeHistory:Boolean=true) {
     private val facts=mutableListOf<Milestone>()
     private val retail=linkedMapOf<String,Long>()

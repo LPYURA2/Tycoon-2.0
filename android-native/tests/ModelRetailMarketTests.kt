@@ -126,5 +126,19 @@ fun modelRetailMarketTests(){
         check(delivered>40&&resold>0&&g.projects.single().sold==initial+delivered)
         println("WHOLESALE_RESALE delivered=$delivered resold=$resold room=${g.wholesaleRoom()}")
     }
-    println("$passed/8 Model markets PASS")
+    test("dated public reviews preserve historical prices and model identity"){
+        val g=game();g.enableAutonomousIndustry();repeat(18){g.advance()}
+        val rows=g.publicReviews()
+        val own=g.publicReviews(true,"Car")
+        check(own.isNotEmpty()&&own.all{it.own&&it.model=="Car"&&it.company==g.owner})
+        check(rows.zipWithNext().all{(a,b)->a.assessment.month>=b.assessment.month})
+        check(g.publicReviews(false).all{!it.own})
+        check(g.publicReviews(true,"Missing").isEmpty())
+        check(Game.decode(g.edition,g.encode()).publicReviews()==rows)
+        val old=own.first().assessment
+        g.updateSeries("Car",1000000,10,null)
+        check(g.publicReviews(true,"Car").first().assessment==old)
+        check(g.publicReviews()==rows)
+    }
+    println("$passed/9 Model markets PASS")
 }
