@@ -57,5 +57,26 @@ fun modelRetailMarketTests(){
         check(delivered==8L&&g.projects.single().sold==before+8&&g.boughtProduct(Game.RIVAL,"Car")==buyerBefore+8)
         println("WHOLESALE_ONLY_RESULT sold=$delivered revenue=${delivered*price} retail=${g.retailLast("Car")}")
     }
-    println("$passed/5 Model markets PASS")
+    test("public comparisons and country shares reconcile with actual retail"){
+        val g=game();g.enableAutonomousIndustry();g.enableCompetitivePricing();repeat(18){g.advance()}
+        val before=g.encode()
+        for(c in g.marketCountries()){
+            val shares=g.marketShare(c)
+            check(shares.sumOf{it.units}==g.worldRetail(c))
+            check((shares.firstOrNull{it.own}?.units?:0)==g.marketSales(c))
+            check(shares.all{it.total==g.worldRetail(c)&&it.tenthsPercent?.let{v->v in 0..1000}!=false})
+        }
+        val rows=g.marketComparison(g.home,CustomerGroup.FAMILY)
+        check(rows.isNotEmpty()&&rows.any{!it.own})
+        check(rows.sumOf{it.worldRetail}==g.retailTotal)
+        val mine=rows.single{it.own}
+        check(mine.appeal==g.customerAppeal("Car",g.home).getValue(CustomerGroup.FAMILY))
+        check(mine.fit==g.modelFit("Car",CustomerGroup.FAMILY).percent)
+        val h=Game.decode(g.edition,before)
+        check(h.marketComparison(g.home,CustomerGroup.FAMILY)==rows&&h.marketShare(g.home)==g.marketShare(g.home))
+        check(g.cash==h.cash&&g.projects==h.projects)
+        g.updateSeries("Car",1000000,10,null)
+        check(g.marketComparison(g.home,CustomerGroup.FAMILY).single{it.own}.appeal<=mine.appeal)
+    }
+    println("$passed/6 Model markets PASS")
 }

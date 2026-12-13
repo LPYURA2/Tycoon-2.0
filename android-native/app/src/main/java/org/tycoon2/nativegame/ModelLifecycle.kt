@@ -23,3 +23,10 @@ object ModelLifecycle {
         return ModelFit(listOf(shared)+extras)
     }
 }
+
+/** Current public offer characteristics; historical retail units are worldwide, not by audience. */
+data class MarketComparisonRow(val company:String,val model:String,val price:Int,val appeal:Int,val fit:Int,val worldRetail:Int,val own:Boolean)
+/** Share of completed retail transactions only, not the percentage of addressable demand. */
+data class MarketShareRow(val company:String,val units:Int,val total:Int,val own:Boolean){
+    val tenthsPercent:Int? get()=if(total==0)null else (units.toLong()*1000/total).toInt()
+}

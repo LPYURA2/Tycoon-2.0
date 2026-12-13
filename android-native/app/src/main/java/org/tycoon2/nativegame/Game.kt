@@ -576,6 +576,24 @@ class Game(val edition: Edition, val owner: String, val startYear:Int=2000, val 
     val retailReportAvailable get()=historical && lastRetail.isNotEmpty()
     fun retailLast(name:String,rival:Boolean=false)=lastRetail[if(rival)rivalId(name) else productId(name)]?:0
     val retailTotal get()=lastRetail.values.sum()
+    /** Public catalogue comparison, not a forecast and not proof of local availability. */
+    fun marketComparison(country:Country,group:CustomerGroup):List<MarketComparisonRow>{
+        require(extendedCatalog&&historical&&territoryAvailable(country))
+        val reference=marketReference(country)
+        return marketRows().map{(company,id,p)->
+            val v=customerVehicle(p,company);val quality=productQuality(p,company)
+            val fit=ModelLifecycle.fit(group,v,quality,month)
+            val raw=marketAppeal(group,v,p.models[0],quality,p.price,reference)
+            val appeal=if(lifecycleMarkets)maxOf(1,raw*fit.percent/100)else raw
+            MarketComparisonRow(company,p.name,p.price,appeal,fit.percent,lastRetail[id]?:0,company==owner)
+        }.sortedWith(compareByDescending<MarketComparisonRow>{it.appeal}.thenBy{it.price}.thenBy{it.company}.thenBy{it.model})
+    }
+    fun marketShare(country:Country):List<MarketShareRow>{
+        require(internationalMarkets&&territoryAvailable(country))
+        val total=worldRetail(country)
+        return marketParticipants(country).map{(company,n)->MarketShareRow(company,n,total,company==owner)}
+            .sortedWith(compareByDescending<MarketShareRow>{it.units}.thenBy{it.company})
+    }
     private fun marketRows()=products.filter{it.stage==3}.map{Triple(owner,productId(it.name),it)}+rivalProducts.filter{it.stage==3}.map{Triple(RIVAL,rivalId(it.name),it)}+automakers.flatMap{f->f.models.filter{it.stage==3}.map{Triple(f.name,aiId(f,it.name),it)}}
     private fun clearMarket(demand:MutableMap<String,Int>,wholesale:Map<String,Int>){
         if(internationalMarkets){clearWorldMarket(demand,wholesale);return}
