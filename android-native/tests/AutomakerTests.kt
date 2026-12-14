@@ -79,5 +79,30 @@ fun automakerTests(){
         check(multi>0&&maxPlanned>0)
         println("AUTOMAKER_SHARED_CAPACITY months=120 multiModelMonths=$multi maxPlanned=$maxPlanned")
     }
-    println("$passed/9 Automaker PASS")
+    test("engine rights become real independent production royalties, survive withdrawn offer and save"){
+        var g=game();g.enableIndependentSuppliers();g.enableCompetitivePricing();g.enableInternationalMarkets()
+        g.study("Двигатель",0);repeat(2){g.advance()}
+        val d=EngineDesign();g.developEngine("Licensed",0,d,2000,0)
+        check(runCatching{g.setTechnologyRoyalty("Licensed",50)}.isFailure)
+        repeat(d.months){g.advance()};g.setTechnologyRoyalty("Licensed",50)
+        g.enableAutonomousIndustry()
+        val before=g.technologyLicenses()
+        check(before.isEmpty())
+        var income=0L
+        repeat(40){
+            val old=g.technologyLicenses().sumOf{it.revenue}
+            g.advance();val new=g.technologyLicenses().sumOf{it.revenue}
+            check(new>=old&&g.operationsHistory.last().received>=new-old)
+            income+=new-old
+        }
+        check(g.technologyLicenses().isNotEmpty()&&income>0&&g.inventory("own:Licensed")==0&&g.componentLines.single().sold==0L)
+        val contracts=g.technologyLicenses()
+        check(contracts.all{it.royalty==50&&it.component=="Licensed"})
+        g.setTechnologyRoyalty("Licensed",null)
+        val h=Game.decode(g.edition,g.encode());check(h.technologyRoyalty("Licensed")==null&&h.technologyLicenses()==contracts)
+        repeat(12){g.advance();h.advance();check(g.technologyLicenses()==h.technologyLicenses()&&g.cash==h.cash&&g.automakerReports()==h.automakerReports())}
+        check(g.technologyLicenses().size==contracts.size)
+        println("TECHNOLOGY_ROYALTIES income=$income contracts=${contracts.size}")
+    }
+    println("$passed/10 Automaker PASS")
 }

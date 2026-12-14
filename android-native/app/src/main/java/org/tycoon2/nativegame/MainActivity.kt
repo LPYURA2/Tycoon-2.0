@@ -775,9 +775,23 @@ class MainActivity : Activity() {
     }}
     private fun componentCatalog(){form("Компоненты и линии"){b->val g=game!!
         if(!g.canDevelopAny())button(b,"Исследования"){research()} else button(b,"Новый компонент"){componentEditor()}
+        if(g.extendedCatalog&&g.componentLines.any{it.engine!=null&&it.due<=g.month})button(b,"Лицензирование двигателей"){technologyLicensingScreen()}
         if(g.extendedCatalog&&g.engineDesignModels.any{g.canDevelop("Двигатель",it)})button(b,"Конструктор двигателя"){engineEditor()}
         if(g.extendedCatalog&&g.availableModels("Трансмиссия").any{g.canDevelop("Трансмиссия",it)})button(b,"Конструктор трансмиссии"){transmissionEditor()}
         for(l in g.componentLines){label(b,"${l.name} · ${l.role} · "+if(l.due>g.month)"Ввод через ${l.due-g.month} мес." else "Склад ${g.inventory(l.id)}, продано ${l.sold}");l.engine?.let{label(b,"${it.displacement} см³ · ${it.power} л.с. · ${it.torque} Н·м · надёжность ${it.reliability}/100");button(b,"Осмотреть двигатель"){engineInspection(l)}};l.transmission?.let{d->label(b,"${d.type.title} · ${d.torqueLimit} Н·м · ${d.reliability}/100");button(b,"Осмотреть трансмиссию"){form(l.name){x->x.addView(TransmissionPreview(this).apply{update(d)},LinearLayout.LayoutParams(-1,(240*resources.displayMetrics.density).toInt()));label(x,"${d.type.title} · ${d.torqueLimit} Н·м · ${d.ratios.joinToString { String.format(java.util.Locale.US,"%.2f",it) }}");button(x,"К компонентам"){componentCatalog()}}}};val price=input(b,"Цена (USD)",l.price.toString(),true);val plan=input(b,"План (до 20)",l.plan.toString(),true);button(b,"Применить"){g.configureComponent(l.name,price.text.toString().toInt(),plan.text.toString().toInt());save();refresh();componentCatalog()}}
+    }}
+    private fun technologyLicensingScreen(){form("Лицензирование двигателей",freezeClock=true){b->
+        val g=game!!;label(b,"Предложите право изготовлять собственный двигатель для будущих моделей независимых производителей. Оплата за каждый фактически изготовленный по лицензии двигатель. Принятые условия сохраняются для конкретной модели.")
+        for(l in g.componentLines.filter{it.engine!=null&&it.due<=g.month}){
+            heading(b,l.name);valueRow(b,"Семейство",g.partLabel(l.role,l.model));valueRow(b,"Себестоимость двигателя",money(l.unitCost.toLong()))
+            val fee=input(b,"Роялти за двигатель (USD), пусто — закрыть предложение",g.technologyRoyalty(l.name)?.toString()?:"",true,true)
+            button(b,"Сохранить предложение"){g.setTechnologyRoyalty(l.name,fee.text.toString().trim().takeIf{it.isNotEmpty()}?.toInt());save();refresh();technologyLicensingScreen()}
+            val deals=g.technologyLicenses().filter{it.component==l.name}
+            valueRow(b,"Изготовлено по лицензии",deals.sumOf{it.units}.toString());valueRow(b,"Получено роялти",money(deals.sumOf{it.revenue}))
+            for(d in deals){heading(b,d.model);label(b,d.company);valueRow(b,"Роялти / двигатель",money(d.royalty.toLong()));valueRow(b,"Изготовлено",d.units.toString());valueRow(b,"Получено",money(d.revenue))}
+            divider(b)
+        }
+        button(b,"К компонентам",primary=false){componentCatalog()}
     }}
     private fun platformEditor(initialModel:Int?=null,initialWheelbase:Int?=null,back:(()->Unit)?=null){form("Конструктор платформы",freezeClock=back!=null,back=back){b->
         val g=game!!;val row=split(b);val left=column(row,1f);val right=column(row,1f);heading(left,"Геометрия и конструкция")

@@ -16,5 +16,14 @@ fun commerceTests() {
     test("buyer miss not seller fault") { val w=world();w.propose("c","A","B","P1",30,1000,1,"A");w.respondContract("c","B",true);w.advance();check(w.contractState("c").buyerMisses==1&&w.stock("A","P1")==100&&w.reliability("A")==100) }
     test("capacity and overhead") { val w=world();check(w.produce("A","P1",1,20)==0);w.plant("A",100,100000);w.advance();check(w.produce("A","P1",10,20)==0);check(w.balance("A")==7800L) }
     test("invalid quantities") { val w=world();check(runCatching{w.offer("o","A","B","P1",0,1)}.isFailure);check(runCatching{w.produce("A","P1",1,1,mapOf("P1" to 1))}.isFailure);check(w.stock("A","P1")==100) }
-    println("$passed/12 Commerce PASS")
+    test("licensed manufacturing pays rights holder only for missing parts actually manufactured"){
+        val c=Commerce();c.addCompany("Maker",0);c.addCompany("Buyer",1000);c.register("Maker","Engine");c.register("Buyer","Car");c.plant("Buyer",5);c.advance()
+        c.deposit("Buyer","Engine",1)
+        c.beginCashObservation("Maker")
+        val n=c.produceIntegrated("Buyer","Car",5,100,mapOf("Engine" to 1),mapOf("Engine" to 200),mapOf("Engine" to 50))
+        check(n==4&&c.stock("Buyer","Car")==4&&c.stock("Buyer","Engine")==0&&c.balance("Buyer")==0L&&c.balance("Maker")==150L)
+        check(c.endCashObservation()==(150L to 0L))
+        check(c.produceIntegrated("Buyer","Car",5,100,mapOf("Engine" to 1),mapOf("Engine" to 200),mapOf("Engine" to 50))==0&&c.balance("Maker")==150L)
+    }
+    println("$passed/13 Commerce PASS")
 }
